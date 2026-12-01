@@ -1,5 +1,5 @@
-import { icons, kindNames } from "../step-kinds";
-import { isStepKind, LIMITS } from "../model";
+import { stepKindPresentation } from "../step-kinds";
+import { isStepKind, LIMITS, STEP_KINDS } from "../model";
 import { ArrowDown, ArrowUp, ChevronDown, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Step } from "../model";
@@ -14,7 +14,7 @@ export default function StepEditor({
   onDelete,
 }: StepEditorProps) {
   const [open, setOpen] = useState(false);
-  const Icon = icons[step.kind];
+  const { icon: Icon, name } = stepKindPresentation[step.kind];
   const update = (patch: Partial<Step>) => onChange({ ...step, ...patch });
 
   return (
@@ -32,7 +32,7 @@ export default function StepEditor({
         <span className="step-description">
           <strong>{step.label || "Unnamed step"}</strong>
           <span>
-            {kindNames[step.kind]}
+            {name}
             {step.buffer > 0 ? ` · +${step.buffer} min buffer` : ""}
             {step.finishByLocal ? " · finish-by cutoff" : ""}
           </span>
@@ -69,9 +69,9 @@ export default function StepEditor({
                   }
                 }}
               >
-                {Object.entries(kindNames).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
+                {STEP_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {stepKindPresentation[kind].name}
                   </option>
                 ))}
               </select>

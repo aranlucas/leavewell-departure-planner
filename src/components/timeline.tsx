@@ -3,7 +3,7 @@ import type { Analysis } from "../engine";
 import { journeySummary } from "../engine";
 import { MINUTE, localDate, timeLabel } from "../time";
 import type { Scenario } from "../model";
-import { icons } from "../step-kinds";
+import { stepKindPresentation } from "../step-kinds";
 
 export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
   if (!analysis.prepared || leave === null) {
@@ -38,7 +38,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
       </div>
       <ol className="timeline-list">
         {trip.rows.map((row) => {
-          const Icon = icons[row.step.kind];
+          const { icon: Icon } = stepKindPresentation[row.step.kind];
           const risk = risks.find((r) => r.id === row.step.id);
 
           return (
