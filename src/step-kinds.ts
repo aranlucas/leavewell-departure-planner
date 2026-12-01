@@ -1,17 +1,11 @@
-import { Car, Footprints, ListChecks, TrainFront } from "lucide-react";
+import { Car, Footprints, ListChecks, TrainFront, type LucideIcon } from "lucide-react";
+import type { StepKind } from "./model";
 
-export const icons = {
-  walk: Footprints,
-  drive: Car,
-  transit: TrainFront,
-  task: ListChecks,
-};
+type StepKindPresentation = { icon: LucideIcon; addLabel: string; name: string };
 
-export const addLabels = { walk: "Walk", drive: "Drive", transit: "Transit", task: "Task" };
-
-export const kindNames = {
-  walk: "Walking",
-  drive: "Driving",
-  transit: "Scheduled transit",
-  task: "Check-in / task",
-};
+export const stepKindPresentation = {
+  walk: { icon: Footprints, addLabel: "Walk", name: "Walking" },
+  drive: { icon: Car, addLabel: "Drive", name: "Driving" },
+  transit: { icon: TrainFront, addLabel: "Transit", name: "Scheduled transit" },
+  task: { icon: ListChecks, addLabel: "Task", name: "Check-in / task" },
+} satisfies Record<StepKind, StepKindPresentation>;

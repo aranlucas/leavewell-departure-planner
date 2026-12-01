@@ -25,7 +25,7 @@ import StepEditor from "./components/step-editor";
 import Timeline from "./components/timeline";
 import Result from "./components/result";
 import Dialog from "./components/dialog";
-import { addLabels } from "./step-kinds";
+import { stepKindPresentation } from "./step-kinds";
 
 export default function App() {
   const [initial] = useState(readWorkspace);
@@ -549,21 +549,21 @@ export default function App() {
               </div>
               <div className="add-step-row">
                 <span>Add a step</span>
-                {STEP_KINDS.map((k) => (
+                {STEP_KINDS.map((kind) => (
                   <button
                     type="button"
-                    key={k}
+                    key={kind}
                     className="button small-button"
                     disabled={active.steps.length >= LIMITS.steps}
                     onClick={() =>
                       updatePlan({
                         ...active,
-                        steps: [...active.steps, newStep(k)],
+                        steps: [...active.steps, newStep(kind)],
                       })
                     }
                   >
                     <Plus size={13} />
-                    {addLabels[k]}
+                    {stepKindPresentation[kind].addLabel}
                   </button>
                 ))}
               </div>

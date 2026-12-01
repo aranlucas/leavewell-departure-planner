@@ -76,6 +76,12 @@ test("alternative plans, add, reorder and remove steps work", async ({ page }) =
   await expect(page.getByRole("button", { name: /Drive to the airport/ })).toBeVisible();
   await page.getByRole("button", { name: "Add alternative" }).click();
   await expect(page.getByLabel("Plan name", { exact: true })).toHaveValue("Drive + park copy");
+  await expect(page.locator(".add-step-row").getByRole("button")).toHaveText([
+    "Walk",
+    "Drive",
+    "Transit",
+    "Task",
+  ]);
   await page.getByRole("button", { name: "Task", exact: true }).click();
 
   const step = page
@@ -83,6 +89,12 @@ test("alternative plans, add, reorder and remove steps work", async ({ page }) =
     .filter({ has: page.getByRole("button", { name: /New step/ }) });
 
   await step.getByRole("button", { name: /New step/ }).click();
+  await expect(step.getByLabel("Step type").getByRole("option")).toHaveText([
+    "Walking",
+    "Driving",
+    "Scheduled transit",
+    "Check-in / task",
+  ]);
   await step.getByLabel("Step name", { exact: true }).fill("Pack documents");
   await page.getByRole("button", { name: "Move Pack documents up" }).click();
   await expect(page.locator(".step-toggle").nth(4)).toContainText("Pack documents");
