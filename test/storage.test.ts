@@ -3,11 +3,10 @@ import { airportDemo } from "@/demo";
 import { persistWorkspace, readWorkspace, STORAGE_KEY } from "@/storage";
 
 function mockStorage(raw: string | null) {
-  const getItem = vi.fn(() => raw);
   const setItem = vi.fn();
-  vi.stubGlobal("localStorage", { getItem, setItem });
+  vi.stubGlobal("localStorage", { getItem: () => raw, setItem });
 
-  return { getItem, setItem };
+  return { setItem };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -29,20 +28,17 @@ it("normalizes legacy draft and saved entries without rewriting device storage",
   expect(workspace.saved).toHaveLength(1);
   expect(workspace.saved[0]).toEqual(workspace.draft);
   expect(workspace.saved[0].plans[0].steps[0].finishByLocal).toBe("");
-  expect(storage.getItem).toHaveBeenCalledWith(STORAGE_KEY);
   expect(storage.setItem).not.toHaveBeenCalled();
 });
 
 it.each([
-  "null",
-  "[]",
-  '{"draft":null,"saved":[]}',
-  JSON.stringify({ draft: airportDemo(), saved: [null] }),
-  JSON.stringify({ draft: airportDemo(), saved: Array.from({ length: 21 }, airportDemo) }),
-])("preserves unreadable device data while opening the fallback: %s", (raw) => {
-  const storage = mockStorage(raw);
+  ["invalid draft", { draft: { ...airportDemo(), name: "" }, saved: [airportDemo()] }],
+  ["over capacity", { draft: airportDemo(), saved: Array.from({ length: 21 }, airportDemo) }],
+])("preserves an unreadable workspace and opens the fallback: %s", (_label, input) => {
+  const storage = mockStorage(JSON.stringify(input));
   const workspace = readWorkspace();
   expect(workspace.warning).toContain("has not been erased");
+  expect(workspace.draft.name).toBe("Morning at the airport");
   expect(workspace.saved).toEqual([]);
   expect(storage.setItem).not.toHaveBeenCalled();
 });

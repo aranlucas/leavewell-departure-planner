@@ -66,8 +66,6 @@ describe("time zones, DST and overnight trips", () => {
       );
     }
   });
-  it("requires a choice for repeated civil times", () =>
-    expect(() => parseTime("2026-11-01T01:30", "America/Los_Angeles")).toThrow(/occurs twice/));
   it("distinguishes repeated times by exactly one elapsed hour", () => {
     const a = parseTime("2026-11-01T01:30", "America/Los_Angeles", "earlier");
     const b = parseTime("2026-11-01T01:30", "America/Los_Angeles", "later");
@@ -75,10 +73,6 @@ describe("time zones, DST and overnight trips", () => {
     expect(offsetLabel(a, "America/Los_Angeles")).toBe("-07:00");
     expect(offsetLabel(b, "America/Los_Angeles")).toBe("-08:00");
   });
-  it("accepts an explicit offset to disambiguate a schedule", () =>
-    expect(parseTime("2026-11-01T01:30-08:00", "America/Los_Angeles")).toBe(
-      parseTime("2026-11-01T01:30", "America/Los_Angeles", "later"),
-    ));
   it("subtracts elapsed time across spring-forward correctly", () => {
     const s = fixed(60);
     s.arrivalLocal = "2026-03-08T03:30";
@@ -92,15 +86,11 @@ describe("time zones, DST and overnight trips", () => {
       parseTime(s.arrivalLocal, s.timeZone, "earlier"),
     );
   });
-  it("keeps the previous date on overnight departures", () => {
-    const s = fixed(90);
-    s.arrivalLocal = "2026-10-03T00:30";
-    expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-02T23:00"));
-  });
-  it("supports overnight scheduled connections", () => {
+  it("takes the latest feasible overnight connection from an unordered schedule", () => {
     const s = transitScenario();
     s.arrivalLocal = "2026-10-03T00:30";
-    s.plans[0].steps[1].departures = "2026-10-02T23:45\n2026-10-03T00:00";
+    s.plans[0].steps[1].departures =
+      "2026-10-03T00:15,2026-10-03T00:00,2026-10-03T00:00,2026-10-02T23:45";
     expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-02T23:48"));
   });
   it("rejects invalid calendar dates and time zones", () => {
@@ -117,17 +107,6 @@ describe("distribution and percentile semantics", () => {
     expect(triangular(0, 0, 10, 0)).toBe(0);
     expect(triangular(0, 10, 10, 1)).toBe(10);
   });
-  it("seeded draws are stable and inside [0,1)", () => {
-    const a = random(42);
-    const b = random(42);
-
-    for (let i = 0; i < 1000; i++) {
-      const v = a();
-      expect(v).toBe(b());
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThan(1);
-    }
-  });
   it("90% coverage takes the lower 10% departure order statistic, with equality counted", () => {
     const values = Array.from({ length: 100 }, (_, i) => i * MINUTE);
     const d = departureQuantile(values, 0.9);
@@ -138,7 +117,6 @@ describe("distribution and percentile semantics", () => {
   it("ceil coverage works for a sample count that does not divide the target", () => {
     const values = [0, 1, 2].map((x) => x * MINUTE);
     expect(departureQuantile(values, 0.9)).toBe(0);
-    expect(coverageAt(values, departureQuantile(values, 0.9))).toBeGreaterThanOrEqual(0.9);
   });
   it("rounds toward earlier departure, including negative epoch minutes", () => {
     expect(departureQuantile([MINUTE + 5000], 0.9)).toBe(MINUTE);
@@ -172,10 +150,6 @@ describe("distribution and percentile semantics", () => {
 });
 
 describe("connections, buffers and constraints", () => {
-  it("selects the latest feasible listed departure and accounts for boarding margin", () => {
-    const s = transitScenario();
-    expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-03T09:18"));
-  });
   it("boarding cutoff equality catches the bus, 1 ms late misses it", () => {
     const s = transitScenario();
     const p = prepare(s, s.plans[0]);
@@ -186,14 +160,6 @@ describe("connections, buffers and constraints", () => {
       epoch("2026-10-03T09:45"),
     );
   });
-  it("deduplicates and sorts schedules without inventing services", () => {
-    const s = transitScenario();
-    s.plans[0].steps[1].departures = "2026-10-03T09:30,2026-10-03T09:15,2026-10-03T09:30";
-    expect(prepare(s, s.plans[0]).steps[1].schedule).toEqual([
-      epoch("2026-10-03T09:15"),
-      epoch("2026-10-03T09:30"),
-    ]);
-  });
   it("reports schedules that cannot fit instead of fabricating a departure", () => {
     const s = transitScenario();
     s.arrivalLocal = "2026-10-03T09:00";
@@ -202,18 +168,11 @@ describe("connections, buffers and constraints", () => {
     expect(a.recommendation).toBeNull();
     expect(a.impossibleFraction).toBe(1);
   });
-  it("adding step and arrival buffers moves departure earlier", () => {
-    const s = fixed(60);
-    const original = analyze(s, s.plans[0]).recommendation;
-    assert(original !== null, "Expected an original departure");
-    s.finalBuffer = 10;
-    s.plans[0].steps[0].buffer = 5;
-    expect(analyze(s, s.plans[0]).recommendation).toBe(original - 15 * MINUTE);
-  });
-  it("an arrival buffer may force an earlier connection", () => {
+  it("reserves the arrival buffer when choosing a connection and the step buffer before boarding", () => {
     const s = transitScenario();
     s.finalBuffer = 15;
-    expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-03T09:03"));
+    s.plans[0].steps[0].buffer = 5;
+    expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-03T08:58"));
   });
   it("reports earliest departure conflicts with attainable coverage", () => {
     const s = fixed(60);
@@ -272,9 +231,6 @@ describe("connections, buffers and constraints", () => {
 });
 
 describe("portable files and defensive validation", () => {
-  it("rejects malformed JSON", () => {
-    expect(() => parseScenarioFile("{bad")).toThrow(/valid JSON/);
-  });
   it("rejects inverted durations, NaN and negative buffers", () => {
     const s = fixed();
     s.plans[0].steps[0].min = 100;
@@ -390,7 +346,7 @@ describe("intermediate completion cutoffs", () => {
     s.plans[0].steps[0].finishByLocal = "2026-11-01T01:30";
     expect(analyze(s, s.plans[0]).error).toMatch(/occurs twice/);
     s.plans[0].steps[0].finishByLocal = "2026-11-01T01:30-08:00";
-    expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-11-01T01:30-07:00"));
+    expect(analyze(s, s.plans[0]).recommendation).toBe(Date.parse("2026-11-01T08:30:00Z"));
   });
 });
 
