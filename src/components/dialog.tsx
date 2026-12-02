@@ -1,15 +1,27 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 
 export default function Dialog({ title, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+
+  const closeFromBackdrop = useEffectEvent((event: MouseEvent) => {
+    if (event.target === ref.current) {
+      onClose();
+    }
+  });
+
   useEffect(() => {
     const previous = document.activeElement;
     const dialog = ref.current;
     dialog?.showModal();
 
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      dialog?.addEventListener("click", closeFromBackdrop);
+    }
+
     return () => {
+      dialog?.removeEventListener("click", closeFromBackdrop);
       dialog?.close();
 
       if (previous instanceof HTMLElement) {
@@ -19,19 +31,14 @@ export default function Dialog({ title, onClose, children }: DialogProps) {
   }, []);
 
   return (
-    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- Native dialog cancel handles Escape; backdrop clicks are an additional dismissal path.
     <dialog
       ref={ref}
       className="dialog"
+      closedby="any"
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
       }}
     >
       <div className="dialog-inner">

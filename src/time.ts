@@ -53,24 +53,30 @@ export function parseTime(
   return (disambiguation === "later" ? second : first).epochMilliseconds;
 }
 
+type LabelFormats = { zone: string; time: Intl.DateTimeFormat; dateTime: Intl.DateTimeFormat };
+
+let labelFormats: LabelFormats | undefined;
+
 export function timeLabel(epoch: number | null, zone: string, date = false): string {
   if (epoch === null || !Number.isFinite(epoch)) {
     return "—";
   }
 
-  const options: Intl.DateTimeFormatOptions = {
-    timeZone: zone,
-    hour: "numeric",
-    minute: "2-digit",
-  };
-
-  if (date) {
-    options.month = "short";
-    options.day = "numeric";
-    options.timeZoneName = "short";
+  if (labelFormats?.zone !== zone) {
+    const options = { timeZone: zone, hour: "numeric", minute: "2-digit" } as const;
+    labelFormats = {
+      zone,
+      time: Intl.DateTimeFormat("en-US", options),
+      dateTime: Intl.DateTimeFormat("en-US", {
+        ...options,
+        month: "short",
+        day: "numeric",
+        timeZoneName: "short",
+      }),
+    };
   }
 
-  return new Intl.DateTimeFormat("en-US", options).format(new Date(epoch));
+  return (date ? labelFormats.dateTime : labelFormats.time).format(epoch);
 }
 
 export function offsetLabel(epoch: number, zone: string): string {

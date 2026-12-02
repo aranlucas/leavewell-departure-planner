@@ -81,12 +81,7 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Restore defective source with current regression tests
-        run: |
-          # Restore the historical step-kind API with its UI callers.
-          for file in src/storage.ts src/validation.ts server.mjs src/app.tsx \
-            src/components/timeline.tsx src/components/step-editor.tsx src/step-kinds.ts; do
-            git show 7389ea68dbca5ce177daa047ba3d711f7219390f:"$file" > "$file"
-          done
+        run: git restore --source=7389ea68dbca5ce177daa047ba3d711f7219390f -- src server.mjs
       - name: Prove four unit regressions fail on the audited base
         run: |
           set +e

@@ -1,9 +1,33 @@
 import { ArrowRight, Flag, TrainFront } from "lucide-react";
-import type { Analysis } from "../engine";
+import type { Analysis, ForwardResult } from "../engine";
 import { journeySummary } from "../engine";
 import { MINUTE, localDate, timeLabel } from "../time";
 import type { Scenario } from "../model";
+import type { PreparedPlan } from "../prepare";
 import { stepKindPresentation } from "../step-kinds";
+
+function arrivalNote(trip: ForwardResult, plan: PreparedPlan, finalBuffer: number) {
+  if (trip.missedCutoffs.length > 0) {
+    return "A step finish-by cutoff is missed, even if the final arrival fits. Try leaving earlier.";
+  }
+
+  if (!Number.isFinite(trip.arrival)) {
+    return "Try leaving earlier or adding a later departure.";
+  }
+
+  if (trip.arrival > plan.arrival) {
+    return `${Math.ceil((trip.arrival - plan.arrival) / MINUTE)} min after the hard deadline`;
+  }
+
+  const remaining = Math.floor((plan.arrival - trip.arrival) / MINUTE);
+
+  const bufferNote =
+    trip.arrival > plan.deadline
+      ? "reserved arrival buffer is not met"
+      : `${finalBuffer} min reserved arrival buffer`;
+
+  return `${remaining} min before the hard deadline · ${bufferNote}`;
+}
 
 export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
   if (!analysis.prepared || leave === null) {
@@ -18,7 +42,15 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
     return null;
   }
 
-  const { trip, connections: risks, checkpoints } = summary;
+  const { trip, connections, checkpoints } = summary;
+  const missedCutoffs = new Set(trip.missedCutoffs);
+  const risksByStep = new Map(connections.map((risk) => [risk.id, risk]));
+
+  const checkpointMissByStep = new Map(
+    checkpoints.map((checkpoint) => [checkpoint.id, checkpoint.miss]),
+  );
+
+  const departureDate = localDate(leave, scenario.timeZone);
 
   return (
     <section className="timeline-section" aria-labelledby="timeline-title">
@@ -39,7 +71,12 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
       <ol className="timeline-list">
         {trip.rows.map((row) => {
           const { icon: Icon } = stepKindPresentation[row.step.kind];
-          const risk = risks.find((r) => r.id === row.step.id);
+          const risk = risksByStep.get(row.step.id);
+          const missedCutoff = missedCutoffs.has(row.step.id);
+
+          const startDate = Number.isFinite(row.start)
+            ? localDate(row.start, scenario.timeZone)
+            : null;
 
           return (
             <li key={row.step.id}>
@@ -57,10 +94,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                 <div className="timeline-detail">
                   {row.step.mode} min typical
                   {row.step.buffer ? ` + ${row.step.buffer} min buffer` : ""}
-                  {Number.isFinite(row.start) &&
-                  localDate(row.start, scenario.timeZone) !== localDate(leave, scenario.timeZone)
-                    ? ` · ${localDate(row.start, scenario.timeZone)}`
-                    : ""}
+                  {startDate && startDate !== departureDate ? ` · ${startDate}` : ""}
                 </div>
                 {risk && (
                   <div className="connection-note">
@@ -81,9 +115,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                   </div>
                 )}
                 {row.finishBy !== null && (
-                  <div
-                    className={`checkpoint-note ${trip.missedCutoffs.includes(row.step.id) ? "missed" : ""}`}
-                  >
+                  <div className={`checkpoint-note ${missedCutoff ? "missed" : ""}`}>
                     <Flag size={15} />
                     <div>
                       <strong>
@@ -91,14 +123,11 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                         {localDate(row.finishBy, scenario.timeZone)}
                       </strong>
                       <span>
-                        {trip.missedCutoffs.includes(row.step.id)
+                        {missedCutoff
                           ? "Typical trip misses this cutoff"
                           : `Typical completion: ${timeLabel(row.completed, scenario.timeZone)}`}{" "}
-                        ·{" "}
-                        {Math.round(
-                          (checkpoints.find((c) => c.id === row.step.id)?.miss ?? 0) * 100,
-                        )}
-                        % of model runs miss this cutoff
+                        · {Math.round((checkpointMissByStep.get(row.step.id) ?? 0) * 100)}% of model
+                        runs miss this cutoff
                       </span>
                     </div>
                   </div>
@@ -123,17 +152,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
               ? `${timeLabel(trip.arrival, scenario.timeZone)} · arrive`
               : "This connection is missed"}
           </strong>
-          <span>
-            {trip.missedCutoffs.length > 0
-              ? "A step finish-by cutoff is missed, even if the final arrival fits. Try leaving earlier."
-              : Number.isFinite(trip.arrival)
-                ? trip.arrival <= p.arrival
-                  ? trip.arrival > p.deadline
-                    ? `${Math.floor((p.arrival - trip.arrival) / MINUTE)} min before the hard deadline · reserved arrival buffer is not met`
-                    : `${Math.floor((p.arrival - trip.arrival) / MINUTE)} min before the hard deadline · ${scenario.finalBuffer} min reserved arrival buffer`
-                  : `${Math.ceil((trip.arrival - p.arrival) / MINUTE)} min after the hard deadline`
-                : "Try leaving earlier or adding a later departure."}
-          </span>
+          <span>{arrivalNote(trip, p, scenario.finalBuffer)}</span>
         </div>
       </div>
     </section>

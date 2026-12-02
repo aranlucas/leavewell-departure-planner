@@ -1,31 +1,68 @@
-import { errorMessage, isDisambiguation, LIMITS, STEP_KINDS, newStep, uid } from "./model";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  CornerUpRight,
-  Download,
-  HardDrive,
-  Plus,
-  RotateCcw,
-  Save,
-  Trash2,
-  Upload,
-  WifiOff,
-} from "lucide-react";
-import { airportDemo, appointmentDemo } from "./demo";
+import { errorMessage, LIMITS } from "./model";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, BookOpen, CornerUpRight, Download, HardDrive, Save } from "lucide-react";
+import { airportDemo } from "./demo";
 import { analyze, SAMPLE_COUNT } from "./engine";
-import type { Plan, Scenario } from "./model";
+import type { Scenario } from "./model";
 import { persistWorkspace, readWorkspace } from "./storage";
-import { exportScenario, parseScenarioFile, validateScenario } from "./validation";
-import { MINUTE, timeLabel } from "./time";
-import { Field, NumberField } from "./components/field";
-import StepEditor from "./components/step-editor";
+import { exportScenario, validateScenario } from "./validation";
+import { MINUTE } from "./time";
+import { Field } from "./components/field";
+import ArrivalSettings from "./components/arrival-settings";
+import PlanEditor from "./components/plan-editor";
+import ScenarioLibrary from "./components/scenario-library";
+import WorkspaceFooter from "./components/workspace-footer";
 import Timeline from "./components/timeline";
 import Result from "./components/result";
 import Dialog from "./components/dialog";
-import { stepKindPresentation } from "./step-kinds";
+
+function MethodNote() {
+  return (
+    <section className="method-note">
+      <h2>A deadline is a chain, not a single trip.</h2>
+      <p>
+        Every step can use up your margin. Leavewell works backward from your hard deadline,
+        subtracts buffers, and checks each listed connection. Adjust an assumption and watch the
+        departure move.
+      </p>
+      <details>
+        <summary>See the method & limits</summary>
+        <p>
+          The same seeded {SAMPLE_COUNT.toLocaleString()} triangular draws are used on every
+          calculation. The recommendation is a lower-tail quantile of the latest feasible departure:
+          at least your chosen percentage of sample runs still work when leaving at that minute. A
+          forward simulation verifies the timeline. Earlier trains are allowed; only entered
+          departures exist. Sensitivity freezes one duration at its mode with the other samples
+          unchanged.
+        </p>
+        <p>
+          Finite samples have error and inputs are assumptions. Linked durations are a stress test,
+          not a calibrated disruption forecast. Enter any actual check-in close time as a step
+          finish-by cutoff. All steps share one time zone; elapsed travel remains correct across
+          midnight and DST. No live transit, flight, traffic, security, or booking information is
+          supplied.
+        </p>
+        <p>
+          <a
+            href="https://tc39.es/proposal-temporal/docs/timezone.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Temporal: time zones & ambiguity
+          </a>{" "}
+          ·{" "}
+          <a
+            href="https://www.bipm.org/en/committees/jc/jcgm/publications"
+            target="_blank"
+            rel="noreferrer"
+          >
+            JCGM: propagation of distributions
+          </a>
+        </p>
+      </details>
+    </section>
+  );
+}
 
 export default function App() {
   const [initial] = useState(readWorkspace);
@@ -38,9 +75,6 @@ export default function App() {
   const [reset, setReset] = useState(false);
   const [notice, setNotice] = useState("");
   const [offset, setOffset] = useState(0);
-  const [offline, setOffline] = useState(!navigator.onLine);
-  const [offlineReady, setOfflineReady] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   const analyses = useMemo(() => scenario.plans.map((p) => analyze(scenario, p)), [scenario]);
 
@@ -82,28 +116,6 @@ export default function App() {
     }
   }, [scenario, saved, pauseSaving]);
   useEffect(() => {
-    const change = () => setOffline(!navigator.onLine);
-
-    const cacheFailure = () =>
-      setNotice("Offline caching failed. Keep this tab open, or reload online to retry.");
-
-    window.addEventListener("online", change);
-    window.addEventListener("offline", change);
-    window.addEventListener("offline-cache-error", cacheFailure);
-
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      navigator.serviceWorker.ready
-        .then(() => setOfflineReady(true))
-        .catch(() => setOfflineReady(false));
-    }
-
-    return () => {
-      window.removeEventListener("online", change);
-      window.removeEventListener("offline", change);
-      window.removeEventListener("offline-cache-error", cacheFailure);
-    };
-  }, []);
-  useEffect(() => {
     if (!notice) {
       return;
     }
@@ -113,35 +125,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  async function importFile(input: HTMLInputElement) {
-    const file = input.files?.[0];
-
-    if (!file) {
-      return;
-    }
-
-    try {
-      if (file.size > LIMITS.fileSize) {
-        throw new Error("Choose a scenario file under 500 KB.");
-      }
-
-      const imported = parseScenarioFile(await file.text());
-      load({ ...imported, id: uid() });
-      setNotice("Scenario imported. Save it to keep a named copy on this device.");
-    } catch (error) {
-      setNotice(errorMessage(error));
-    } finally {
-      input.value = "";
-    }
-  }
-
   const update = (patch: Partial<Scenario>) => {
     setScenario((s) => ({ ...s, ...patch }));
     setOffset(0);
   };
-
-  const updatePlan = (plan: Plan) =>
-    update({ plans: scenario.plans.map((p) => (p.id === plan.id ? plan : p)) });
 
   const load = (s: Scenario) => {
     setScenario(structuredClone(s));
@@ -201,21 +188,15 @@ export default function App() {
     }
   };
 
-  const duplicate = () => {
-    const plan = {
-      ...structuredClone(active),
-      id: uid(),
-      name: `${active.name} copy`.slice(0, LIMITS.name),
-      steps: active.steps.map((s) => ({ ...s, id: uid() })),
-    };
-
-    update({ plans: [...scenario.plans, plan], activePlanId: plan.id });
-  };
-
-  const move = (index: number, direction: number) => {
-    const steps = [...active.steps];
-    [steps[index], steps[index + direction]] = [steps[index + direction], steps[index]];
-    updatePlan({ ...active, steps });
+  const deleteSaved = (id: string) => {
+    const next = saved.filter((x) => x.id !== id);
+    setSaved(next);
+    const outcome = pauseSaving ? "paused" : writeWorkspace(scenario, next);
+    setNotice(
+      outcome === "saved"
+        ? "Saved copy removed. The current draft is unchanged."
+        : "Copy removed from this tab. Complete inputs and restore device saving to keep this change after reload.",
+    );
   };
 
   return (
@@ -307,337 +288,16 @@ export default function App() {
             </button>
           </div>
         )}
-        <section className="arrival-settings" aria-label="Arrival and model settings">
-          <div className="arrival-fields">
-            <Field label="Hard arrival deadline">
-              <input
-                type={
-                  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(scenario.arrivalLocal) ||
-                  !scenario.arrivalLocal
-                    ? "datetime-local"
-                    : "text"
-                }
-                value={scenario.arrivalLocal}
-                onChange={(e) => update({ arrivalLocal: e.target.value })}
-              />
-            </Field>
-            <Field label="Time zone">
-              <input
-                list="zones"
-                maxLength={LIMITS.name}
-                value={scenario.timeZone}
-                onChange={(e) => update({ timeZone: e.target.value })}
-              />
-              <datalist id="zones">
-                {[
-                  "America/Los_Angeles",
-                  "America/New_York",
-                  "America/Chicago",
-                  "America/Denver",
-                  "Europe/London",
-                  "Europe/Paris",
-                  "Asia/Tokyo",
-                  "Australia/Sydney",
-                  "UTC",
-                ].map((z) => (
-                  <option key={z} value={z} />
-                ))}
-              </datalist>
-            </Field>
-          </div>
-          <div className="confidence-control">
-            <label htmlFor="confidence">
-              Model coverage target <strong>{Math.round(scenario.confidence * 100)}%</strong>
-            </label>
-            <input
-              id="confidence"
-              type="range"
-              min={50}
-              max={100}
-              step={1}
-              value={Math.round(scenario.confidence * 100)}
-              onChange={(e) => update({ confidence: Number(e.target.value) / 100 })}
-            />
-            <div className="range-endpoints">
-              <span>50% · less margin</span>
-              <span>100% · all sampled runs</span>
-            </div>
-          </div>
-          <NumberField
-            label="Arrival buffer"
-            max={LIMITS.buffer}
-            value={scenario.finalBuffer}
-            onChange={(finalBuffer) => update({ finalBuffer })}
-          />
-        </section>
-        <details className="time-settings">
-          <summary>Time settings & assumptions</summary>
-          <div className="advanced-settings">
-            <div className="two-fields">
-              <Field
-                label="Earliest allowed departure"
-                hint="Optional constraint. Include a date for overnight trips."
-              >
-                <input
-                  type={
-                    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(scenario.earliestLocal) ||
-                    !scenario.earliestLocal
-                      ? "datetime-local"
-                      : "text"
-                  }
-                  value={scenario.earliestLocal}
-                  onChange={(e) => update({ earliestLocal: e.target.value })}
-                />
-              </Field>
-              <Field
-                label="Repeated clock times (DST)"
-                hint="Spring-forward times that do not exist are always rejected."
-              >
-                <select
-                  value={scenario.disambiguation}
-                  onChange={(e) => {
-                    const value = e.target.value;
-
-                    if (isDisambiguation(value)) {
-                      update({ disambiguation: value });
-                    }
-                  }}
-                >
-                  <option value="reject">Require an explicit choice</option>
-                  <option value="earlier">First occurrence (earlier)</option>
-                  <option value="later">Second occurrence (later)</option>
-                </select>
-              </Field>
-            </div>
-            <div className="confidence-control linked-control">
-              <label htmlFor="linked-delays">
-                Linked-delay stress test{" "}
-                <strong>{Math.round((scenario.linkedDelays ?? 0) * 100)}%</strong>
-              </label>
-              <input
-                id="linked-delays"
-                type="range"
-                min={0}
-                max={100}
-                step={10}
-                value={Math.round((scenario.linkedDelays ?? 0) * 100)}
-                onChange={(e) => update({ linkedDelays: Number(e.target.value) / 100 })}
-              />
-              <div className="range-endpoints">
-                <span>0% · independent</span>
-                <span>100% · move together</span>
-              </div>
-              <p className="field-note">
-                In this fraction of runs, all steps share the same duration percentile. Other runs
-                stay independent. Each step keeps its original range and triangular distribution.
-                This stress test is an assumption, not a measured correlation.
-              </p>
-            </div>
-            <Field
-              label="Your assumptions"
-              hint="Tell future you what the model includes, and what it leaves out."
-            >
-              <textarea
-                rows={3}
-                maxLength={LIMITS.assumption}
-                value={scenario.assumption}
-                onChange={(e) => update({ assumption: e.target.value })}
-              />
-            </Field>
-          </div>
-        </details>
+        <ArrivalSettings scenario={scenario} update={update} />
         <div className="planner-layout">
           <div className="journey-column">
-            <section className="plans-section" aria-label="Alternative plans">
-              <div className="section-heading">
-                <h2>Choose your route</h2>
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={scenario.plans.length >= LIMITS.plans}
-                  onClick={duplicate}
-                >
-                  <Plus size={15} />
-                  Add alternative
-                </button>
-              </div>
-              <div className="plan-options">
-                {scenario.plans.map((p, i) => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className={`plan-option ${active.id === p.id ? "selected" : ""}`}
-                    aria-pressed={active.id === p.id}
-                    onClick={() => update({ activePlanId: p.id })}
-                  >
-                    <span>
-                      <strong>{p.name}</strong>
-                      <small>
-                        {p.steps.length} steps
-                        {analyses[i].status === "constraint"
-                          ? " · constraint conflict"
-                          : analyses[i].status === "impossible"
-                            ? " · impossible"
-                            : analyses[i].status === "invalid"
-                              ? " · check inputs"
-                              : ""}
-                      </small>
-                    </span>
-                    <span className="plan-time">
-                      {timeLabel(analyses[i].recommendation, scenario.timeZone)}
-                      {active.id === p.id && <Check size={15} />}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </section>
-            <section className="journey-editor" aria-labelledby="journey-title">
-              <div className="section-heading">
-                <div>
-                  <h2 id="journey-title">Everything between here & there</h2>
-                  <p>Tap a step to edit durations, buffers, departures, or finish-by cutoffs.</p>
-                </div>
-              </div>
-              <div className="plan-name-row">
-                <Field label="Plan name">
-                  <input
-                    maxLength={LIMITS.name}
-                    value={active.name}
-                    onChange={(e) => updatePlan({ ...active, name: e.target.value })}
-                  />
-                </Field>
-                {scenario.plans.length > 1 && (
-                  <button
-                    type="button"
-                    className="icon-button danger"
-                    aria-label="Remove selected plan"
-                    onClick={() => {
-                      const remaining = scenario.plans.filter((p) => p.id !== active.id);
-                      const next = remaining[0];
-
-                      if (next) {
-                        update({ plans: remaining, activePlanId: next.id });
-                      }
-                    }}
-                  >
-                    <Trash2 size={17} />
-                  </button>
-                )}
-              </div>
-              <div className="steps-list">
-                {active.steps.map((step, i) => (
-                  <StepEditor
-                    key={step.id}
-                    step={step}
-                    index={i}
-                    total={active.steps.length}
-                    onChange={(changed) =>
-                      updatePlan({
-                        ...active,
-                        steps: active.steps.map((s) => (s.id === changed.id ? changed : s)),
-                      })
-                    }
-                    onMove={(d) => move(i, d)}
-                    onDelete={() =>
-                      updatePlan({
-                        ...active,
-                        steps: active.steps.filter((s) => s.id !== step.id),
-                      })
-                    }
-                  />
-                ))}
-              </div>
-              <div className="add-step-row">
-                <span>Add a step</span>
-                {STEP_KINDS.map((kind) => (
-                  <button
-                    type="button"
-                    key={kind}
-                    className="button small-button"
-                    disabled={active.steps.length >= LIMITS.steps}
-                    onClick={() =>
-                      updatePlan({
-                        ...active,
-                        steps: [...active.steps, newStep(kind)],
-                      })
-                    }
-                  >
-                    <Plus size={13} />
-                    {stepKindPresentation[kind].addLabel}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <PlanEditor scenario={scenario} active={active} analyses={analyses} update={update} />
             <Timeline analysis={analysis} scenario={scenario} leave={leave} />
-            <section className="method-note">
-              <h2>A deadline is a chain, not a single trip.</h2>
-              <p>
-                Every step can use up your margin. Leavewell works backward from your hard deadline,
-                subtracts buffers, and checks each listed connection. Adjust an assumption and watch
-                the departure move.
-              </p>
-              <details>
-                <summary>See the method & limits</summary>
-                <p>
-                  The same seeded {SAMPLE_COUNT.toLocaleString()} triangular draws are used on every
-                  calculation. The recommendation is a lower-tail quantile of the latest feasible
-                  departure: at least your chosen percentage of sample runs still work when leaving
-                  at that minute. A forward simulation verifies the timeline. Earlier trains are
-                  allowed; only entered departures exist. Sensitivity freezes one duration at its
-                  mode with the other samples unchanged.
-                </p>
-                <p>
-                  Finite samples have error and inputs are assumptions. Linked durations are a
-                  stress test, not a calibrated disruption forecast. Enter any actual check-in close
-                  time as a step finish-by cutoff. All steps share one time zone; elapsed travel
-                  remains correct across midnight and DST. No live transit, flight, traffic,
-                  security, or booking information is supplied.
-                </p>
-                <p>
-                  <a
-                    href="https://tc39.es/proposal-temporal/docs/timezone.html"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Temporal: time zones & ambiguity
-                  </a>{" "}
-                  ·{" "}
-                  <a
-                    href="https://www.bipm.org/en/committees/jc/jcgm/publications"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    JCGM: propagation of distributions
-                  </a>
-                </p>
-              </details>
-            </section>
+            <MethodNote />
           </div>
           <Result analysis={analysis} scenario={scenario} offset={offset} setOffset={setOffset} />
         </div>
-        <footer className="app-footer">
-          <span>
-            {offline ? (
-              <>
-                <WifiOff size={14} />
-                Offline · all calculations stay on this device
-              </>
-            ) : (
-              <>
-                <HardDrive size={14} />
-                {offlineReady
-                  ? "Available offline · inputs stay on this device"
-                  : import.meta.env.DEV
-                    ? "Local development · offline cache enabled in production"
-                    : "Preparing offline cache · inputs stay on this device"}
-              </>
-            )}
-          </span>
-          <button type="button" className="text-button" onClick={() => setReset(true)}>
-            <RotateCcw size={14} />
-            Reset draft to demo
-          </button>
-        </footer>
+        <WorkspaceFooter onReset={() => setReset(true)} setNotice={setNotice} />
       </main>
       {notice && (
         <div className="toast" role="status">
@@ -647,101 +307,14 @@ export default function App() {
           </button>
         </div>
       )}
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".json,application/json"
-        aria-label="Import scenario file"
-        className="sr-only"
-        onChange={(e) => {
-          importFile(e.currentTarget).catch((error) => setNotice(errorMessage(error)));
-        }}
+      <ScenarioLibrary
+        open={library}
+        onClose={() => setLibrary(false)}
+        saved={saved}
+        load={load}
+        onDelete={deleteSaved}
+        setNotice={setNotice}
       />
-      {library && (
-        <Dialog title="Your scenarios" onClose={() => setLibrary(false)}>
-          <p className="dialog-description">
-            Saved here, on this device. Export a file to take a scenario with you.
-          </p>
-          <button
-            type="button"
-            className="button import-button"
-            onClick={() => fileInput.current?.click()}
-          >
-            <Upload size={16} />
-            Import scenario file
-          </button>
-          <div className="library-section">
-            <h3>Start from a demo</h3>
-            <button
-              type="button"
-              className="library-row"
-              onClick={() => load({ ...airportDemo(), id: uid() })}
-            >
-              <span>
-                <strong>Morning at the airport</strong>
-                <small>Synthetic Seattle-airport style · rail or drive</small>
-              </span>
-              <ArrowRight size={18} />
-            </button>
-            <button
-              type="button"
-              className="library-row"
-              onClick={() => load({ ...appointmentDemo(), id: uid() })}
-            >
-              <span>
-                <strong>Across town, on time</strong>
-                <small>Synthetic appointment · walk or drive</small>
-              </span>
-              <ArrowRight size={18} />
-            </button>
-          </div>
-          <div className="library-section">
-            <h3>
-              Saved scenarios{" "}
-              <span>
-                {saved.length} / {LIMITS.saved}
-              </span>
-            </h3>
-            {saved.length === 0 ? (
-              <p className="empty-state">
-                Your first saved scenario will appear here. Edit the demo, then select Save
-                scenario.
-              </p>
-            ) : (
-              saved.map((s) => (
-                <div key={s.id} className="saved-row">
-                  <button type="button" className="library-row" onClick={() => load(s)}>
-                    <span>
-                      <strong>{s.name}</strong>
-                      <small>
-                        {s.arrivalLocal.replace("T", " · ")} · {s.plans.length} plans
-                      </small>
-                    </span>
-                    <ArrowRight size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button danger"
-                    aria-label={`Delete saved ${s.name}`}
-                    onClick={() => {
-                      const next = saved.filter((x) => x.id !== s.id);
-                      setSaved(next);
-                      const outcome = pauseSaving ? "paused" : writeWorkspace(scenario, next);
-                      setNotice(
-                        outcome === "saved"
-                          ? "Saved copy removed. The current draft is unchanged."
-                          : "Copy removed from this tab. Complete inputs and restore device saving to keep this change after reload.",
-                      );
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </Dialog>
-      )}
       {reset && (
         <Dialog title="Reset the current draft?" onClose={() => setReset(false)}>
           <p className="dialog-description">
