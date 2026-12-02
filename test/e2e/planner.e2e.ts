@@ -291,6 +291,19 @@ test("corrupt stored draft is preserved until an explicit retry and dialogs supp
   await expect(page.getByRole("button", { name: "Scenarios", exact: true })).toBeFocused();
 });
 
+test("the scenario library dismisses on a backdrop click and returns focus to its opener", async ({
+  page,
+}) => {
+  const opener = page.getByRole("button", { name: "Scenarios", exact: true });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Your scenarios" });
+  await dialog.getByRole("heading", { name: "Your scenarios" }).click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test("missing the final listed connection stays readable and never crashes the timeline", async ({
   page,
 }) => {
@@ -446,24 +459,20 @@ test("offset-bearing imported constraints remain visible and editable", async ({
     mimeType: "application/json",
     buffer: Buffer.from(exportScenario(scenario)),
   });
-  await expect(page.getByLabel("Hard arrival deadline", { exact: true })).toHaveValue(
-    scenario.arrivalLocal,
-  );
-  await page.getByLabel("Hard arrival deadline", { exact: true }).press("End");
-  await page.getByLabel("Hard arrival deadline", { exact: true }).press("Backspace");
-  await expect(page.getByLabel("Hard arrival deadline", { exact: true })).toHaveValue(
-    "2026-10-03T08:30-07:0",
-  );
-  await page.getByLabel("Hard arrival deadline", { exact: true }).fill(scenario.arrivalLocal);
+  const arrival = page.getByLabel("Hard arrival deadline", { exact: true });
+  await expect(arrival).toHaveValue(scenario.arrivalLocal);
+  await arrival.selectText();
+  await arrival.press("ArrowRight");
+  await arrival.press("Backspace");
+  await expect(arrival).toHaveValue("2026-10-03T08:30-07:0");
+  await arrival.fill(scenario.arrivalLocal);
   await expandSettings(page);
   await expect(page.getByLabel("Earliest allowed departure", { exact: true })).toHaveValue(
     scenario.earliestLocal,
   );
-  await page.getByLabel("Hard arrival deadline", { exact: true }).fill("2026-10-03T09:00-07:00");
+  await arrival.fill("2026-10-03T09:00-07:00");
   await page.reload();
-  await expect(page.getByLabel("Hard arrival deadline", { exact: true })).toHaveValue(
-    "2026-10-03T09:00-07:00",
-  );
+  await expect(arrival).toHaveValue("2026-10-03T09:00-07:00");
 });
 
 test("what-if arrival inside the reserved buffer reports that buffer unmet", async ({ page }) => {

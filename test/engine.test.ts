@@ -12,7 +12,7 @@ import {
   triangular,
 } from "@/engine";
 import type { Scenario } from "@/model";
-import { MINUTE, offsetLabel, parseTime } from "@/time";
+import { MINUTE, offsetLabel, parseTime, timeLabel } from "@/time";
 import { exportScenario, parseScenarioFile, validateScenario } from "@/validation";
 
 function fixed(minutes = 60): Scenario {
@@ -57,6 +57,12 @@ function transitScenario(): Scenario {
 const epoch = (v: string) => parseTime(v, "America/Los_Angeles");
 
 describe("time zones, DST and overnight trips", () => {
+  it("updates both timeline label formats when the scenario time zone changes", () => {
+    const instant = Date.parse("2026-10-03T01:30:00Z");
+    expect(timeLabel(instant, "UTC", true)).toContain("Oct 3");
+    expect(timeLabel(instant, "America/Los_Angeles")).toMatch(/^6:30\sPM$/);
+    expect(timeLabel(instant, "America/Los_Angeles", true)).toContain("Oct 2");
+  });
   it("resolves equivalent exact instants across zones", () =>
     expect(parseTime("2026-10-03T11:00", "America/New_York")).toBe(epoch("2026-10-03T08:00")));
   it("rejects nonexistent civil times even when an occurrence is chosen", () => {

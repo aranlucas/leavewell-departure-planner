@@ -5,65 +5,135 @@ import type { Analysis } from "../engine";
 import type { Scenario } from "../model";
 import { MINUTE, offsetLabel, timeLabel } from "../time";
 
+function DepartureCard({ analysis, scenario }: Pick<ResultProps, "analysis" | "scenario">) {
+  const valid = analysis.status === "ready";
+
+  return (
+    <section className={`departure-card ${!valid ? "problem" : ""}`} aria-live="polite">
+      <div className="recommendation-label">
+        <ShieldCheck size={18} />
+        <span>{valid ? "Latest departure for your target" : "Plan needs attention"}</span>
+      </div>
+      <div className="departure-time" data-testid="recommendation">
+        {timeLabel(analysis.recommendation, scenario.timeZone)}
+      </div>
+      <p>
+        {analysis.recommendation !== null
+          ? timeLabel(analysis.recommendation, scenario.timeZone, true)
+          : "No usable departure yet"}
+      </p>
+      {valid && (
+        <div className="coverage-line">
+          <strong>{Math.round(analysis.coverage * 100)}%</strong>
+          <span>
+            of modeled trips meet every cutoff
+            <br />
+            and your {scenario.finalBuffer} min arrival buffer
+          </span>
+        </div>
+      )}
+      {analysis.status === "invalid" && (
+        <div className="result-error" role="alert">
+          {analysis.error}
+        </div>
+      )}
+      {analysis.status === "impossible" && (
+        <div className="result-error" role="alert">
+          The listed connections cannot meet {Math.round(scenario.confidence * 100)}% model
+          coverage. Add earlier departures, reduce durations, or move the deadline.
+        </div>
+      )}
+      {analysis.status === "constraint" && (
+        <div className="result-error" role="alert">
+          Your earliest allowed departure is too late for this target. Coverage at that time:{" "}
+          {Math.round((analysis.earliestCoverage ?? 0) * 100)}%. Change the constraint or choose
+          another plan.
+        </div>
+      )}
+      <div className="recommendation-footnote">
+        {SAMPLE_COUNT.toLocaleString()} repeatable model runs · rounded earlier to the minute
+      </div>
+    </section>
+  );
+}
+
+function Distribution({ analysis, scenario, recommendation }: DistributionProps) {
+  const chart = useMemo(() => histogram(analysis.samples), [analysis.samples]);
+
+  if (!chart) {
+    return null;
+  }
+
+  const maxCount = Math.max(...chart.counts);
+
+  return (
+    <section className="distribution">
+      <h2>Why this departure?</h2>
+      <p>
+        Each bar is a latest workable departure from the model. Your target keeps at least{" "}
+        {Math.round(scenario.confidence * 100)}% of all runs at or after the recommendation.
+      </p>
+      <div
+        className="histogram"
+        role="img"
+        aria-label="Distribution of latest workable departures; orange bars require an earlier departure than the recommendation."
+      >
+        {chart.counts.map((n, i) => {
+          const boundary = chart.min + ((i + 0.5) / chart.counts.length) * (chart.max - chart.min);
+
+          return (
+            <div
+              key={boundary}
+              className={boundary < recommendation ? "risk-bar" : ""}
+              style={{
+                height: `${Math.max(2, (n / maxCount) * 100)}%`,
+              }}
+            />
+          );
+        })}
+        <span
+          className="recommendation-marker"
+          style={{
+            left: `${Math.max(0, Math.min(100, ((recommendation - chart.min) / (chart.max - chart.min)) * 100))}%`,
+          }}
+        />
+      </div>
+      <div className="chart-axis">
+        <span>{timeLabel(chart.min, scenario.timeZone)}</span>
+        <span>{timeLabel(chart.max, scenario.timeZone)}</span>
+      </div>
+      <div className="model-bounds">
+        <div>
+          <span>Typical durations</span>
+          <strong>{timeLabel(analysis.typical, scenario.timeZone)}</strong>
+        </div>
+        <div>
+          <span>All slowest bounds</span>
+          <strong>{timeLabel(analysis.bounded, scenario.timeZone)}</strong>
+        </div>
+      </div>
+      {analysis.impossibleFraction > 0 && (
+        <p>
+          {Math.round(analysis.impossibleFraction * 100)}% of runs have no feasible listed
+          connection and are counted as failures.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function Result({ analysis, scenario, offset, setOffset }: ResultProps) {
   const { recommendation } = analysis;
   const leave = recommendation === null ? null : recommendation + offset * MINUTE;
 
   const coverage = coverageAt(analysis.samples, leave);
-  const chart = useMemo(() => histogram(analysis.samples), [analysis.samples]);
   const dominant = analysis.sensitivities[0];
 
   const maxSensitivity = Math.max(1, ...analysis.sensitivities.map((s) => s.minutes));
 
-  const valid = analysis.status === "ready";
-
   return (
     <aside className="result-column" aria-label="Departure recommendation">
-      <section className={`departure-card ${!valid ? "problem" : ""}`} aria-live="polite">
-        <div className="recommendation-label">
-          <ShieldCheck size={18} />
-          <span>{valid ? "Latest departure for your target" : "Plan needs attention"}</span>
-        </div>
-        <div className="departure-time" data-testid="recommendation">
-          {timeLabel(analysis.recommendation, scenario.timeZone)}
-        </div>
-        <p>
-          {analysis.recommendation !== null
-            ? timeLabel(analysis.recommendation, scenario.timeZone, true)
-            : "No usable departure yet"}
-        </p>
-        {valid && (
-          <div className="coverage-line">
-            <strong>{Math.round(analysis.coverage * 100)}%</strong>
-            <span>
-              of modeled trips meet every cutoff
-              <br />
-              and your {scenario.finalBuffer} min arrival buffer
-            </span>
-          </div>
-        )}
-        {analysis.status === "invalid" && (
-          <div className="result-error" role="alert">
-            {analysis.error}
-          </div>
-        )}
-        {analysis.status === "impossible" && (
-          <div className="result-error" role="alert">
-            The listed connections cannot meet {Math.round(scenario.confidence * 100)}% model
-            coverage. Add earlier departures, reduce durations, or move the deadline.
-          </div>
-        )}
-        {analysis.status === "constraint" && (
-          <div className="result-error" role="alert">
-            Your earliest allowed departure is too late for this target. Coverage at that time:{" "}
-            {Math.round((analysis.earliestCoverage ?? 0) * 100)}%. Change the constraint or choose
-            another plan.
-          </div>
-        )}
-        <div className="recommendation-footnote">
-          {SAMPLE_COUNT.toLocaleString()} repeatable model runs · rounded earlier to the minute
-        </div>
-      </section>
+      <DepartureCard analysis={analysis} scenario={scenario} />
       {analysis.prepared && recommendation !== null && (
         <>
           <section className="what-if">
@@ -106,61 +176,7 @@ export default function Result({ analysis, scenario, offset, setOffset }: Result
               Back to recommended departure
             </button>
           </section>
-          {chart && (
-            <section className="distribution">
-              <h2>Why this departure?</h2>
-              <p>
-                Each bar is a latest workable departure from the model. Your target keeps at least{" "}
-                {Math.round(scenario.confidence * 100)}% of all runs at or after the recommendation.
-              </p>
-              <div
-                className="histogram"
-                role="img"
-                aria-label="Distribution of latest workable departures; orange bars require an earlier departure than the recommendation."
-              >
-                {chart.counts.map((n, i) => {
-                  const boundary =
-                    chart.min + ((i + 0.5) / chart.counts.length) * (chart.max - chart.min);
-
-                  return (
-                    <div
-                      key={boundary}
-                      className={boundary < recommendation ? "risk-bar" : ""}
-                      style={{
-                        height: `${Math.max(2, (n / Math.max(...chart.counts)) * 100)}%`,
-                      }}
-                    />
-                  );
-                })}
-                <span
-                  className="recommendation-marker"
-                  style={{
-                    left: `${Math.max(0, Math.min(100, ((recommendation - chart.min) / (chart.max - chart.min)) * 100))}%`,
-                  }}
-                />
-              </div>
-              <div className="chart-axis">
-                <span>{timeLabel(chart.min, scenario.timeZone)}</span>
-                <span>{timeLabel(chart.max, scenario.timeZone)}</span>
-              </div>
-              <div className="model-bounds">
-                <div>
-                  <span>Typical durations</span>
-                  <strong>{timeLabel(analysis.typical, scenario.timeZone)}</strong>
-                </div>
-                <div>
-                  <span>All slowest bounds</span>
-                  <strong>{timeLabel(analysis.bounded, scenario.timeZone)}</strong>
-                </div>
-              </div>
-              {analysis.impossibleFraction > 0 && (
-                <p>
-                  {Math.round(analysis.impossibleFraction * 100)}% of runs have no feasible listed
-                  connection and are counted as failures.
-                </p>
-              )}
-            </section>
-          )}
+          <Distribution analysis={analysis} scenario={scenario} recommendation={recommendation} />
           <section className="uncertainty">
             <div className="section-heading">
               <h2>Where the uncertainty lives</h2>
@@ -248,3 +264,5 @@ type ResultProps = {
   offset: number;
   setOffset: (n: number) => void;
 };
+
+type DistributionProps = Pick<ResultProps, "analysis" | "scenario"> & { recommendation: number };

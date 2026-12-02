@@ -104,13 +104,12 @@ export default function StepEditor({
           </div>
           <Field
             label="Finish this step by"
-            hint="Optional dated cutoff in the scenario time zone. Completion must meet this time; the post-step buffer comes afterward. Leave blank for no cutoff."
+            hint="Optional dated cutoff in the scenario time zone (for example, 2026-10-03T07:15). Completion must meet this time; the post-step buffer comes afterward. Leave blank for no cutoff."
           >
             <input
               type="text"
               inputMode="text"
               maxLength={LIMITS.date}
-              placeholder="2026-10-03T07:15"
               value={step.finishByLocal ?? ""}
               onChange={(e) => update({ finishByLocal: e.target.value })}
             />
