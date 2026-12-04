@@ -175,12 +175,12 @@ test("draft and named scenario persist through reload and demo reset", async ({ 
 
 test("portable export downloads inputs, invalid import rejects, valid import recovers", async ({
   page,
-}) => {
+}, info) => {
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: /Export/ }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/leavewell.*\.json/);
-  await file.saveAs(resolve("artifacts/exported-scenario-v2.json"));
+  await file.saveAs(resolve(`artifacts/exported-scenario-v2-${info.project.name}.json`));
   await page.getByLabel("Import scenario file", { exact: true }).setInputFiles({
     name: "broken.json",
     mimeType: "application/json",

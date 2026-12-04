@@ -20,10 +20,11 @@ Development: `pnpm run dev` uses **https://leavewell.localhost**, served through
 
 ```sh
 pnpm test
-# Uses one Chromium worker; install the matching browser once if it is absent.
-pnpm exec playwright install chromium
+# Both browser suites use the same headless Chromium. Include OS libraries on Linux.
+pnpm exec playwright install --with-deps chromium --only-shell
 pnpm run build
 pnpm run test:e2e
+pnpm run test:journeys
 ```
 
 `pnpm run test:e2e` starts the local server if none is running. Screenshots and exported sample JSON land in `artifacts/`; they are ignored by Git. `pnpm format:check` checks formatting with the repository’s Oxfmt configuration; `pnpm format` applies it.
