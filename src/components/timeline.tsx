@@ -1,7 +1,7 @@
 import { ArrowRight, Flag, TrainFront } from "lucide-react";
 import type { Analysis, ForwardResult } from "../engine";
 import { journeySummary } from "../engine";
-import { MINUTE, localDate, timeLabel } from "../time";
+import { MINUTE, connectionTimeLabel, localDate, timeLabel } from "../time";
 import type { Scenario } from "../model";
 import type { PreparedPlan } from "../prepare";
 import { stepKindPresentation } from "../step-kinds";
@@ -101,14 +101,14 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                     <TrainFront size={15} />
                     <div>
                       <strong>
-                        Ready by {timeLabel(risk.cutoff, scenario.timeZone)} to catch{" "}
-                        {timeLabel(row.departure, scenario.timeZone)}
+                        Ready by {connectionTimeLabel(risk.cutoff, scenario.timeZone)} to catch{" "}
+                        {connectionTimeLabel(row.departure, scenario.timeZone)}
                       </strong>
                       <span>
                         {Math.round(row.wait)} min waiting / boarding ·{" "}
                         {Math.round(risk.miss * 100)}% of model runs miss this cutoff
                         {risk.next
-                          ? ` · next: ${timeLabel(risk.next, scenario.timeZone)}`
+                          ? ` · next: ${connectionTimeLabel(risk.next, scenario.timeZone)}`
                           : " · no later departure listed"}
                       </span>
                     </div>

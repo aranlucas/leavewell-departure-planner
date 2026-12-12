@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Timeline from "@/components/timeline";
 import { assert, describe, expect, it } from "vitest";
 import { airportDemo, appointmentDemo } from "@/demo";
 import {
@@ -91,6 +94,39 @@ describe("time zones, DST and overnight trips", () => {
     expect(analyze(s, s.plans[0]).recommendation).toBe(
       parseTime(s.arrivalLocal, s.timeZone, "earlier"),
     );
+  });
+  it("keeps ordinary boarding times short", () => {
+    const s = transitScenario();
+    const analysis = analyze(s, s.plans[0], 1);
+
+    const markup = renderToStaticMarkup(
+      createElement(Timeline, { analysis, scenario: s, leave: analysis.recommendation }),
+    );
+
+    expect(markup).toMatch(/Ready by 9:28\sAM to catch 9:30\sAM</);
+  });
+  it("distinguishes the boarding cutoff and last bus across the repeated hour", () => {
+    const s = transitScenario();
+    s.arrivalLocal = "2026-11-01T02:00";
+    s.plans[0].steps[1].departures = "2026-11-01T01:01-07:00,2026-11-01T01:01-08:00";
+    const p = prepare(s, s.plans[0]);
+    const durations = [10, 20];
+    const latest = backward(p, durations);
+    expect(latest).toBe(Date.parse("2026-11-01T08:49Z"));
+    const trip = forward(p, latest, durations);
+    const bus = trip.rows[1];
+    expect(bus.cutoff).toBe(Date.parse("2026-11-01T08:59Z"));
+    expect(bus.departure).toBe(Date.parse("2026-11-01T09:01Z"));
+    expect(trip.arrival).toBe(Date.parse("2026-11-01T09:21Z"));
+    expect(forward(p, latest + 1, durations).arrival).toBe(Infinity);
+
+    const analysis = analyze(s, s.plans[0], 1);
+
+    const markup = renderToStaticMarkup(
+      createElement(Timeline, { analysis, scenario: s, leave: latest }),
+    );
+
+    expect(markup).toMatch(/Ready by 1:59\sAM UTC-07:00 to catch 1:01\sAM UTC-08:00/);
   });
   it("takes the latest feasible overnight connection from an unordered schedule", () => {
     const s = transitScenario();
