@@ -12,7 +12,7 @@ import {
   triangular,
 } from "@/engine";
 import type { Scenario } from "@/model";
-import { MINUTE, offsetLabel, parseTime, timeLabel } from "@/time";
+import { MINUTE, connectionTimeLabel, offsetLabel, parseTime, timeLabel } from "@/time";
 import { exportScenario, parseScenarioFile, validateScenario } from "@/validation";
 
 function fixed(minutes = 60): Scenario {
@@ -59,6 +59,7 @@ const epoch = (v: string) => parseTime(v, "America/Los_Angeles");
 describe("time zones, DST and overnight trips", () => {
   it("updates both timeline label formats when the scenario time zone changes", () => {
     const instant = Date.parse("2026-10-03T01:30:00Z");
+    expect(connectionTimeLabel(instant, "UTC")).toMatch(/^1:30\sAM$/);
     expect(timeLabel(instant, "UTC", true)).toContain("Oct 3");
     expect(timeLabel(instant, "America/Los_Angeles")).toMatch(/^6:30\sPM$/);
     expect(timeLabel(instant, "America/Los_Angeles", true)).toContain("Oct 2");
@@ -91,6 +92,23 @@ describe("time zones, DST and overnight trips", () => {
     expect(analyze(s, s.plans[0]).recommendation).toBe(
       parseTime(s.arrivalLocal, s.timeZone, "earlier"),
     );
+  });
+  it("distinguishes the boarding cutoff and last bus across the repeated hour", () => {
+    const s = transitScenario();
+    s.arrivalLocal = "2026-11-01T02:00";
+    s.plans[0].steps[1].departures = "2026-11-01T01:01-07:00,2026-11-01T01:01-08:00";
+    const p = prepare(s, s.plans[0]);
+    const durations = [10, 20];
+    const latest = backward(p, durations);
+    expect(latest).toBe(Date.parse("2026-11-01T08:49Z"));
+    const trip = forward(p, latest, durations);
+    const bus = trip.rows[1];
+    expect(bus.cutoff).toBe(Date.parse("2026-11-01T08:59Z"));
+    expect(bus.departure).toBe(Date.parse("2026-11-01T09:01Z"));
+    expect(trip.arrival).toBe(Date.parse("2026-11-01T09:21Z"));
+    expect(forward(p, latest + 1, durations).arrival).toBe(Infinity);
+    expect(connectionTimeLabel(bus.cutoff, s.timeZone)).toMatch(/^1:59\sAM UTC-07:00$/);
+    expect(connectionTimeLabel(bus.departure, s.timeZone)).toMatch(/^1:01\sAM UTC-08:00$/);
   });
   it("takes the latest feasible overnight connection from an unordered schedule", () => {
     const s = transitScenario();

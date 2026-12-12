@@ -79,6 +79,25 @@ export function timeLabel(epoch: number | null, zone: string, date = false): str
   return (date ? labelFormats.dateTime : labelFormats.time).format(epoch);
 }
 
+/** A boarding cutoff and its departure can straddle a repeated hour. */
+export function connectionTimeLabel(epoch: number | null, zone: string): string {
+  const label = timeLabel(epoch, zone);
+
+  if (epoch === null || !Number.isFinite(epoch)) {
+    return label;
+  }
+
+  const instant = Temporal.Instant.fromEpochMilliseconds(Math.floor(epoch)).toZonedDateTimeISO(
+    zone,
+  );
+
+  const civil = instant.toPlainDateTime();
+  const earlier = civil.toZonedDateTime(zone, { disambiguation: "earlier" });
+  const later = civil.toZonedDateTime(zone, { disambiguation: "later" });
+
+  return earlier.equals(later) ? label : `${label} UTC${instant.offset}`;
+}
+
 export function offsetLabel(epoch: number, zone: string): string {
   return Temporal.Instant.fromEpochMilliseconds(Math.floor(epoch)).toZonedDateTimeISO(zone).offset;
 }
