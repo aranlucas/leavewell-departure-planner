@@ -119,6 +119,16 @@ export function forward(prepared: PreparedPlan, leave: number, durations: number
 
   for (let j = 0; j < prepared.steps.length; j++) {
     const s = prepared.steps[j];
+
+    // A missed last departure strands the trip, but later checkpoints still fail.
+    if (current === Infinity) {
+      if (s.finishBy !== null) {
+        missedCutoffs.push(s.id);
+      }
+
+      continue;
+    }
+
     const ready = current;
     let departure: number | null = null;
     let cutoff: number | null = null;
@@ -126,7 +136,7 @@ export function forward(prepared: PreparedPlan, leave: number, durations: number
     if (s.kind === "transit") {
       const readyAt = current + s.boardingBuffer * MINUTE;
       departure = s.schedule.find((t) => t >= readyAt) ?? Infinity;
-      cutoff = departure - s.boardingBuffer * MINUTE;
+      cutoff = departure === Infinity ? null : departure - s.boardingBuffer * MINUTE;
       current = departure;
     }
 
@@ -148,7 +158,7 @@ export function forward(prepared: PreparedPlan, leave: number, durations: number
       ready,
       departure,
       cutoff,
-      wait: (start - ready) / MINUTE,
+      wait: departure === Infinity ? 0 : (start - ready) / MINUTE,
     });
   }
 
@@ -300,7 +310,7 @@ export function journeySummary(analysis: Analysis, leave: number) {
         id: row.step.id,
         cutoff,
         miss: runs.length
-          ? runs.filter((run) => run.rows[index].ready > cutoff).length / runs.length
+          ? runs.filter((run) => (run.rows[index]?.ready ?? Infinity) > cutoff).length / runs.length
           : 0,
         next: p.steps[index].schedule.find((time) => time > departure) ?? null,
       },

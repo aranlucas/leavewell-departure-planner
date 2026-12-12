@@ -57,6 +57,23 @@ function transitScenario(): Scenario {
   return s;
 }
 
+function overnightTransfer() {
+  const s = transitScenario();
+  s.timeZone = "UTC";
+  s.arrivalLocal = "2026-10-03T00:30";
+  const { steps } = s.plans[0];
+  steps[1].departures = "2026-10-02T23:45";
+  steps.push({
+    ...steps[1],
+    id: "transfer",
+    label: "Transfer",
+    departures: "2026-10-03T00:04,2026-10-03T00:10",
+    finishByLocal: s.arrivalLocal,
+  });
+
+  return analyze(s, s.plans[0], 1);
+}
+
 const epoch = (v: string) => parseTime(v, "America/Los_Angeles");
 
 describe("time zones, DST and overnight trips", () => {
@@ -192,6 +209,40 @@ describe("distribution and percentile semantics", () => {
 });
 
 describe("connections, buffers and constraints", () => {
+  it("skips a departed transfer after midnight and counts runs stranded upstream", () => {
+    const analysis = overnightTransfer();
+
+    const summary = journeySummary(
+      {
+        ...analysis,
+        durations: [
+          [10, 20, 20],
+          [11, 20, 20],
+        ],
+      },
+      Date.parse("2026-10-02T23:33Z"),
+    );
+
+    assert(summary);
+    expect(summary.trip.rows[2]).toMatchObject({
+      ready: Date.parse("2026-10-03T00:05Z"),
+      departure: Date.parse("2026-10-03T00:10Z"),
+      wait: 5,
+    });
+    expect(summary.trip.arrival).toBe(Date.parse("2026-10-03T00:30Z"));
+    expect(summary.connections[1]).toMatchObject({ id: "transfer", miss: 0.5 });
+    expect(summary.checkpoints).toEqual([{ id: "transfer", miss: 0.5 }]);
+  });
+
+  it("ends the timeline at the missed last bus without a wait or onward connection", () => {
+    const summary = journeySummary(overnightTransfer(), Date.parse("2026-10-02T23:33Z") + 1);
+    assert(summary);
+    expect(summary.trip.arrival).toBe(Infinity);
+    expect(summary.connections).toEqual([]);
+    expect(summary.trip.rows.map((row) => row.wait)).toEqual([0, 0]);
+    expect(summary.trip.rows[1]).toMatchObject({ departure: Infinity, cutoff: null });
+  });
+
   it("boarding cutoff equality catches the bus, 1 ms late misses it", () => {
     const s = transitScenario();
     const p = prepare(s, s.plans[0]);
