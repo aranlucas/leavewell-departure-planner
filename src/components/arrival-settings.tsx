@@ -39,7 +39,9 @@ export default function ArrivalSettings({ scenario, update }: ArrivalSettingsPro
                 "Australia/Sydney",
                 "UTC",
               ].map((z) => (
-                <option key={z} value={z} />
+                <option key={z} value={z}>
+                  {z}
+                </option>
               ))}
             </datalist>
           </Field>
