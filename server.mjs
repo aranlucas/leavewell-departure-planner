@@ -3,6 +3,13 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 
+export const securityHeaders = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+};
+
 const root = resolve("dist");
 
 const types = new Map([
@@ -78,10 +85,7 @@ async function serveRequest(req, res) {
       "Cache-Control": pathname.startsWith("/assets/")
         ? "public,max-age=31536000,immutable"
         : "no-cache",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'",
+      ...securityHeaders,
     });
 
     if (req.method === "HEAD") {
@@ -99,24 +103,26 @@ async function serveRequest(req, res) {
   }
 }
 
-http
-  .createServer((req, res) => {
-    serveRequest(req, res).catch((error) => {
-      // oxlint-disable-next-line no-console -- Unexpected request failures must remain visible to the server operator.
-      console.error("Leavewell request failed:", error);
+if (import.meta.main) {
+  http
+    .createServer((req, res) => {
+      serveRequest(req, res).catch((error) => {
+        // oxlint-disable-next-line no-console -- Unexpected request failures must remain visible to the server operator.
+        console.error("Leavewell request failed:", error);
 
-      if (!res.headersSent) {
-        res.writeHead(500);
-      }
+        if (!res.headersSent) {
+          res.writeHead(500);
+        }
 
-      res.end("Internal server error");
-    });
-  })
-  .listen(
-    Number(process.env.PORT) || 4310,
-    process.env.HOST === undefined || process.env.HOST === "" ? "127.0.0.1" : process.env.HOST,
-    () => {
-      // oxlint-disable-next-line no-console -- The local preview server signals readiness to the operator.
-      console.log("Leavewell is ready.");
-    },
-  );
+        res.end("Internal server error");
+      });
+    })
+    .listen(
+      Number(process.env.PORT) || 4310,
+      process.env.HOST === undefined || process.env.HOST === "" ? "127.0.0.1" : process.env.HOST,
+      () => {
+        // oxlint-disable-next-line no-console -- The local preview server signals readiness to the operator.
+        console.log("Leavewell is ready.");
+      },
+    );
+}

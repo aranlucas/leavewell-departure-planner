@@ -1,5 +1,7 @@
 {
   "compilerOptions": {
+    "allowJs": true,
+    "types": ["node"],
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
@@ -18,5 +20,5 @@
       "@test/*": ["./test/*"]
     }
   },
-  "include": ["src", "vite.config.ts", "playwright.config.ts", "test"]
+  "include": ["server.mjs", "src", "vite.config.ts", "playwright.config.ts", "test"]
 }
