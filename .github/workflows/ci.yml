@@ -78,7 +78,7 @@ jobs:
           cache: true
           require-lockfile: true
       - name: Restore defective source with current regression tests
-        run: git restore --source=7389ea68dbca5ce177daa047ba3d711f7219390f -- src server.mjs
+        run: git restore --source=7389ea68dbca5ce177daa047ba3d711f7219390f -- src server.mjs vite.config.ts
       - name: Prove four unit regressions fail on the audited base
         run: |
           set +e
