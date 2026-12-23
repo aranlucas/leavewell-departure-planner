@@ -21,8 +21,10 @@ Development: `pnpm run dev` uses **https://leavewell.localhost**, served through
 Run `pnpm run check:ci` for the CI checks (about 17 seconds on a Mac after setup). Keep the pinned pnpm on PATH and port 4310 free. No secrets needed. The command runs `pnpm run check` (lint, formatting, type checks, Vitest and production build), then Playwright and the workspace journey. It includes a Cloudflare packaging dry run and excludes live deployment.
 
 ```sh
-# Both browser suites use the same headless Chromium. Include OS libraries on Linux.
-pnpm exec playwright install --with-deps chromium --only-shell
+# Playwright 1.66.1 (include --with-deps for Linux system libraries)
+pnpm exec playwright install chromium --only-shell
+# Workspace journeys use @e2e-dev/web with playwright-core 1.65.1
+pnpm exec e2e-web install chromium
 pnpm run check:ci
 ```
 
