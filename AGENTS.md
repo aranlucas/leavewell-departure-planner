@@ -24,3 +24,7 @@ Before hand-writing general-purpose code, use a well-maintained library: activel
 - Protect contracts, not incidental internal structure.
 - Distinguish temporary development scaffolding from checks worth maintaining.
 - Never delete or weaken a failing test just to make the suite pass.
+
+## Verification
+
+Run `pnpm run check:ci` (about 17 seconds on a Mac) with Node 26, pinned pnpm on PATH, frozen dependencies and both Chromium builds (see README). Keep loopback port 4310 free. This runs lint, formatting, type checks, Vitest, production build and both browser suites. No secrets needed. It excludes real devices, other browser engines and live deployment.
