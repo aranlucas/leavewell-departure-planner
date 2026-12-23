@@ -33,6 +33,7 @@ export default function StepEditor({
           <strong>{step.label || "Unnamed step"}</strong>
           <span>
             {name}
+            {step.kind === "transit" && step.departuresUnconfirmed ? " · Confirm departures" : ""}
             {step.buffer > 0 ? ` · +${step.buffer} min buffer` : ""}
             {step.finishByLocal ? " · finish-by cutoff" : ""}
           </span>
@@ -128,6 +129,24 @@ export default function StepEditor({
                 onChange={(e) => update({ departures: e.target.value })}
               />
             </Field>
+          )}
+          {step.kind === "transit" && step.departuresUnconfirmed && (
+            <div className="two-fields">
+              <button
+                type="button"
+                className="button"
+                onClick={() => update({ departuresUnconfirmed: false })}
+              >
+                Confirm departures
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => update({ departures: "", departuresUnconfirmed: false })}
+              >
+                Clear and replace
+              </button>
+            </div>
           )}
           <div className="step-actions">
             <span>

@@ -31,6 +31,7 @@ export interface Step {
   buffer: number;
   boardingBuffer: number;
   departures: string;
+  departuresUnconfirmed?: boolean;
   /** Optional completion cutoff, before this step’s post-step buffer. */
   finishByLocal?: string;
 }

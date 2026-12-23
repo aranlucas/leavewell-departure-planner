@@ -1230,6 +1230,10 @@ details summary:hover {
   color: var(--muted);
   padding: 15px 0;
 }
+.reuse-form {
+  display: grid;
+  gap: 16px;
+}
 .saved-row {
   display: flex;
   align-items: center;

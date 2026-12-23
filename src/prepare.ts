@@ -14,6 +14,13 @@ export interface PreparedPlan {
   earliest: number | null;
 }
 
+export function departureEntries(departures: string) {
+  return departures
+    .split(/[\n,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
 export function prepareTiming(scenario: Scenario, plan: Plan): PreparedPlan {
   const arrival = parseTime(scenario.arrivalLocal, scenario.timeZone, scenario.disambiguation);
 
@@ -25,10 +32,11 @@ export function prepareTiming(scenario: Scenario, plan: Plan): PreparedPlan {
     let schedule: number[] = [];
 
     if (step.kind === "transit") {
-      const entries = step.departures
-        .split(/[\n,]+/)
-        .map((x) => x.trim())
-        .filter(Boolean);
+      if (step.departuresUnconfirmed) {
+        throw new Error(`${step.label}: confirm or replace the copied departures.`);
+      }
+
+      const entries = departureEntries(step.departures);
 
       if (!entries.length || entries.length > LIMITS.departures) {
         throw new Error(`${step.label}: enter 1–200 dated departures.`);

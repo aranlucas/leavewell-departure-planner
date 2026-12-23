@@ -16,18 +16,19 @@ pnpm start
 
 Open **http://127.0.0.1:4310**. The local server stays on loopback by default. Wait for **Available offline**, then reload once while online before relying on the cached app. Reloading, calculating, editing, saving, and exporting continue offline. Exported scenarios are ordinary versioned JSON files, portable between devices through the Import button under Scenarios. New exports use format version 2; existing version 1 files and saved drafts migrate with independent durations and no added cutoffs.
 
-Development: `pnpm run dev` uses **https://leavewell.localhost**, served through [Portless](https://github.com/vercel-labs/portless) (a dev dependency); its first run may ask for `sudo` to bind port 443 and trust a local certificate. Offline caching is deliberately enabled only in production builds. Browser tests need a production build:
+Development: `pnpm run dev` uses **https://leavewell.localhost**, served through [Portless](https://github.com/vercel-labs/portless) (a dev dependency); its first run may ask for `sudo` to bind port 443 and trust a local certificate. Offline caching is deliberately enabled only in production builds. Browser tests need a production build.
+
+Run `pnpm run check:ci` for the CI checks (about 17 seconds on a Mac after setup). Keep the pinned pnpm on PATH and port 4310 free. No secrets needed. The command runs `pnpm run check` (lint, formatting, type checks, Vitest and production build), then Playwright and the workspace journey. It includes a Cloudflare packaging dry run and excludes live deployment.
 
 ```sh
-pnpm test
-# Both browser suites use the same headless Chromium. Include OS libraries on Linux.
-pnpm exec playwright install --with-deps chromium --only-shell
-pnpm run build
-pnpm run test:e2e
-pnpm run test:journeys
+# Playwright 1.66.1 (include --with-deps for Linux system libraries)
+pnpm exec playwright install chromium --only-shell
+# Workspace journeys use @e2e-dev/web with playwright-core 1.65.1
+pnpm exec e2e-web install chromium
+pnpm run check:ci
 ```
 
-`pnpm run test:e2e` starts the local server if none is running. Screenshots and exported sample JSON land in `artifacts/`; they are ignored by Git. `pnpm format:check` checks formatting with the repository’s Oxfmt configuration; `pnpm format` applies it.
+`pnpm run test:e2e` starts its own server and fails if port 4310 is occupied. Screenshots and exported sample JSON land in `artifacts/`; they are ignored by Git. `pnpm format:check` checks formatting with the repository’s Oxfmt configuration; `pnpm format` applies it.
 
 Browser tests use Chromium desktop/mobile emulation. Physical devices, other browser engines, screen-reader output, multi-tab conflicts, and service-worker upgrades across releases need separate validation.
 

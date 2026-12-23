@@ -28,6 +28,7 @@ const stepSchema = z
     buffer: minutes(LIMITS.buffer),
     boardingBuffer: minutes(LIMITS.boardingBuffer),
     departures: boundaryText(LIMITS.departuresText, 0),
+    departuresUnconfirmed: z.boolean().optional(),
     finishByLocal: boundaryText(LIMITS.date, 0).optional(),
   })
   .superRefine((step, context) => {

@@ -1,9 +1,12 @@
+import { z } from "zod";
 import { ArrowRight, Trash2, Upload } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { airportDemo, appointmentDemo } from "../demo";
 import { errorMessage, LIMITS, uid } from "../model";
 import type { Scenario } from "../model";
 import { parseScenarioFile } from "../validation";
+import { reuseScenario } from "../reuse";
+import { Field } from "./field";
 import Dialog from "./dialog";
 
 export default function ScenarioLibrary({
@@ -14,6 +17,8 @@ export default function ScenarioLibrary({
   onDelete,
   setNotice,
 }: ScenarioLibraryProps) {
+  const [source, setSource] = useState<Scenario>();
+  const [reuseError, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   async function importFile(input: HTMLInputElement) {
@@ -36,6 +41,55 @@ export default function ScenarioLibrary({
     } finally {
       input.value = "";
     }
+  }
+
+  if (open && source) {
+    return (
+      <Dialog title="Reuse journey" onClose={() => setSource(undefined)}>
+        <p className="dialog-description">
+          Copy “{source.name}” with the same local times, durations, buffers, coverage and
+          assumptions. Check the shifted cutoffs and confirm or replace each transit schedule. The
+          saved original stays unchanged.
+        </p>
+        <form
+          className="reuse-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+
+            try {
+              const copy = reuseScenario(
+                source,
+                z.iso.date().parse(data.get("date")),
+                z.string().trim().min(1).parse(data.get("zone")),
+              );
+
+              setSource(undefined);
+              load(copy);
+            } catch (cause) {
+              setError(errorMessage(cause));
+            }
+          }}
+        >
+          <Field label="New arrival date">
+            <input type="date" name="date" required />
+          </Field>
+          <Field label="New time zone">
+            <input
+              name="zone"
+              list="zones"
+              defaultValue={source.timeZone}
+              maxLength={LIMITS.name}
+              required
+            />
+          </Field>
+          {reuseError && <p role="alert">{reuseError}</p>}
+          <button type="submit" className="button save-button">
+            Create copy
+          </button>
+        </form>
+      </Dialog>
+    );
   }
 
   return (
@@ -111,6 +165,16 @@ export default function ScenarioLibrary({
                       </small>
                     </span>
                     <ArrowRight size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      setError("");
+                      setSource(s);
+                    }}
+                  >
+                    Reuse
                   </button>
                   <button
                     type="button"
