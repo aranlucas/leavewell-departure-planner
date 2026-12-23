@@ -26,7 +26,7 @@ pnpm exec playwright install --with-deps chromium --only-shell
 pnpm run check:ci
 ```
 
-`pnpm run test:e2e` starts the local server if none is running. Screenshots and exported sample JSON land in `artifacts/`; they are ignored by Git. `pnpm format:check` checks formatting with the repository’s Oxfmt configuration; `pnpm format` applies it.
+`pnpm run test:e2e` starts its own server and fails if port 4310 is occupied. Screenshots and exported sample JSON land in `artifacts/`; they are ignored by Git. `pnpm format:check` checks formatting with the repository’s Oxfmt configuration; `pnpm format` applies it.
 
 Browser tests use Chromium desktop/mobile emulation. Physical devices, other browser engines, screen-reader output, multi-tab conflicts, and service-worker upgrades across releases need separate validation.
 
