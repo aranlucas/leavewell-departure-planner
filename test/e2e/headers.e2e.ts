@@ -32,3 +32,10 @@ test("Node responses and the Cloudflare build carry the same security headers", 
     ].join("\n"),
   );
 });
+
+test("an asset URL that falls back to the app shell must revalidate", async ({ request }) => {
+  const fallback = await request.get("/assets/missing");
+  expect(fallback.status()).toBe(200);
+  expect(fallback.headers()["content-type"]).toContain("text/html");
+  expect(fallback.headers()["cache-control"]).toBe("no-cache");
+});
