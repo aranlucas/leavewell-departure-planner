@@ -1,3 +1,4 @@
+import { reuseScenario } from "@/reuse";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Timeline from "@/components/timeline";
@@ -556,3 +557,33 @@ function twoSteps() {
 
   return s;
 }
+
+describe("reusing a saved journey", () => {
+  it("blocks a workable copied service until confirmed", () => {
+    const copy = reuseScenario(transitScenario(), "2027-01-04", "America/New_York");
+    const plan = copy.plans[0];
+    expect(analyze(copy, plan).recommendation).toBeNull();
+    plan.steps[1].departuresUnconfirmed = false;
+    expect(analyze(copy, plan).recommendation).toBe(Date.parse("2027-01-04T09:18-05:00"));
+  });
+
+  it("preserves overnight dates and rejects a shifted spring gap", () => {
+    const source = transitScenario();
+    source.earliestLocal = "2026-10-02T23:55";
+    source.plans[0].steps[1].departures = "2026-10-03T09:30Z";
+    const copy = reuseScenario(source, "2027-03-14", "America/Los_Angeles");
+    expect(copy.earliestLocal).toBe("2027-03-13T23:55");
+    copy.plans[0].steps[1].departuresUnconfirmed = false;
+    expect(analyze(copy, copy.plans[0]).error).toContain("02:30 does not exist");
+  });
+
+  it("requires a fresh occurrence for a repeated finish-by time", () => {
+    const source = fixed();
+    source.disambiguation = "earlier";
+    source.plans[0].steps[0].finishByLocal = "2026-10-03T01:30";
+    const copy = reuseScenario(source, "2026-11-01", "America/New_York");
+    expect(analyze(copy, copy.plans[0]).error).toContain("01:30 occurs twice");
+    copy.disambiguation = "later";
+    expect(analyze(copy, copy.plans[0]).recommendation).toBe(Date.parse("2026-11-01T05:30Z"));
+  });
+});

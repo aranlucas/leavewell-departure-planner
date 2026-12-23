@@ -513,3 +513,31 @@ test("deleting with an incomplete draft does not claim durable success", async (
     page.getByRole("button", { name: "Delete saved Morning at the airport", exact: true }),
   ).toHaveCount(0);
 });
+
+test("reuse a saved journey and confirm copied departures without changing the original", async ({
+  page,
+}) => {
+  const library = page.getByRole("button", { name: "Scenarios", exact: true });
+  const save = page.getByRole("button", { name: "Save scenario" });
+  const result = page.getByTestId("recommendation");
+  await save.click();
+  await library.click();
+  await page.getByRole("button", { name: "Reuse" }).click();
+  await page.getByLabel("New arrival date").fill("2027-05-05");
+  await page.getByLabel("New time zone").fill("Europe/Paris");
+  await page.getByRole("button", { name: "Create copy" }).click();
+  await expect(result).toHaveText("—");
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("confirm or replace");
+  await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue("Europe/Paris");
+  await page.getByRole("button", { name: /Train to the airport/ }).click();
+  await expect(page.getByLabel("Scheduled departures")).toHaveValue(/^2027-05-05T05:42/);
+  await page.getByRole("button", { name: "Confirm departures", exact: true }).click();
+  await expect(result).not.toHaveText("—");
+  await save.click();
+  await library.click();
+  await page.getByRole("button", { name: /Morning at the airport.*2026-10-03/ }).click();
+  await expect(page.getByLabel("Hard arrival deadline")).toHaveValue("2026-10-03T08:30");
+  await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue("America/Los_Angeles");
+  await expect(result).not.toHaveText("—");
+});

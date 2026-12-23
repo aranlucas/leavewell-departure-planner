@@ -11,14 +11,10 @@ and several steps that can go slowly.
 
 ### 1. Reuse a journey on a new date
 
-Create a reusable template from a saved scenario. Ask for the new arrival date,
-time zone and schedule confirmation rather than copying dated departures as if
-they were valid on any day.
-
-Acceptance: stale transit times are explicitly unresolved; the user sees which
-assumptions were retained; midnight and daylight-saving boundaries remain
-unambiguous. A template cannot silently produce a recommendation from missing
-required schedules.
+Shipped. Choose **Reuse** beside a saved scenario to make a separate draft
+for a new arrival date and time zone. Local times retain their calendar-day
+offsets. Repeated times require a fresh choice and missing times need correction.
+Each copied transit schedule blocks its plan until confirmed or replaced.
 
 ### 2. A day-of-travel view
 
