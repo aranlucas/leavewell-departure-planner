@@ -1,5 +1,6 @@
 allowBuilds:
   esbuild: true
+  workerd: false
 minimumReleaseAge: 0
 
 # Workbox 7.4.1 still requests glob 11, which pulls in vulnerable minimatch 10.
