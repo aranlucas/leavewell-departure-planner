@@ -57,7 +57,7 @@ The sensitivity bars freeze one duration at its mode and reuse all other samples
 
 ## Hosting preparation
 
-- **Railway:** Dockerfile + `railway.json`, static Node server, `PORT` support, `/healthz`, non-root container user.
+- **Railway:** Use the root Dockerfile. The non-root Node server listens on the injected `PORT`. Set the health check to `/healthz` with a 30-second timeout and restart on failure with up to three retries. [Railway retires Config as Code](https://docs.railway.com/config-as-code) on January 1, 2027. New services cannot use `railway.json`. For existing services, preview migration with `railway config migrate --show` in the linked project before cutover.
 - **Cloudflare Workers static assets:** `wrangler.jsonc` points to `dist` with SPA fallback. Build before deploying.
 - The Node server binds to `127.0.0.1` by default; the container sets `HOST=0.0.0.0` so the platform can reach it.
 

@@ -82,7 +82,7 @@ async function serveRequest(req, res) {
     res.writeHead(200, {
       "Content-Type": types.get(extname(path)) ?? "application/octet-stream",
       "Content-Length": info.size,
-      "Cache-Control": pathname.startsWith("/assets/")
+      "Cache-Control": path.startsWith(resolve(root, "assets") + sep)
         ? "public,max-age=31536000,immutable"
         : "no-cache",
       ...securityHeaders,
