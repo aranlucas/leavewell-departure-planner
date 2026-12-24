@@ -2,7 +2,7 @@ import { errorMessage } from "./model";
 import type { Plan, Scenario, Step } from "./model";
 import { MINUTE } from "./time";
 import { prepareTiming } from "./prepare";
-import type { PreparedPlan } from "./prepare";
+import type { PreparedPlan, PreparedStep } from "./prepare";
 import { validateScenario } from "./validation";
 
 export const SAMPLE_COUNT = 4096;
@@ -82,34 +82,79 @@ export function prepare(scenario: Scenario, plan: Plan): PreparedPlan {
   return prepareTiming(scenario, plan);
 }
 
+/** Latest moment a step can begin and still hand over by `latest`; -Infinity when it cannot. */
+function latestStart(step: PreparedStep, latest: number, duration: number): number {
+  // The checkpoint bounds completion; the fixed buffer happens afterward.
+  const start =
+    Math.min(latest - step.buffer * MINUTE, step.finishBy ?? Infinity) - duration * MINUTE;
+
+  if (step.kind !== "transit") {
+    return start;
+  }
+
+  return lastDeparture(step.schedule, start) - step.boardingBuffer * MINUTE;
+}
+
+/** Binary search of an ascending timetable for the last entry at or before `time`. */
+function lastDeparture(schedule: number[], time: number): number {
+  let low = 0;
+  let high = schedule.length;
+
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+
+    if (schedule[middle] <= time) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  return low === 0 ? -Infinity : schedule[low - 1];
+}
+
 /** Invert each monotone FIFO step, including timetable discontinuities. */
 export function backward(prepared: PreparedPlan, durations: number[]): number {
   let latest = prepared.deadline;
 
   for (let j = prepared.steps.length - 1; j >= 0; j--) {
-    const s = prepared.steps[j];
-    // The checkpoint bounds completion; the fixed buffer happens afterward.
-    latest = Math.min(latest - s.buffer * MINUTE, s.finishBy ?? Infinity) - durations[j] * MINUTE;
-
-    if (s.kind === "transit") {
-      let departure = -Infinity;
-
-      for (let k = s.schedule.length - 1; k >= 0; k--) {
-        if (s.schedule[k] <= latest) {
-          departure = s.schedule[k];
-          break;
-        }
-      }
-
-      if (!Number.isFinite(departure)) {
-        return -Infinity;
-      }
-
-      latest = departure - s.boardingBuffer * MINUTE;
-    }
+    latest = latestStart(prepared.steps[j], latest, durations[j]);
   }
 
   return latest;
+}
+
+/** Every run's latest departure, as sampled and again with each step frozen at its mode. */
+function simulate(prepared: PreparedPlan, durations: number[][]) {
+  const { steps, deadline } = prepared;
+  const samples = Array.from({ length: durations.length }, () => 0);
+  const frozen = steps.map(() => new Float64Array(durations.length));
+  // starts[j] is when step j must begin; the extra last entry is the deadline.
+  const starts = new Float64Array(steps.length + 1);
+  starts[steps.length] = deadline;
+
+  for (const [run, ds] of durations.entries()) {
+    for (let j = steps.length - 1; j >= 0; j--) {
+      starts[j] = latestStart(steps[j], starts[j + 1], ds[j]);
+    }
+
+    samples[run] = starts[0];
+
+    for (let j = 0; j < steps.length; j++) {
+      let latest = latestStart(steps[j], starts[j + 1], steps[j].mode);
+      let k = j;
+
+      // Once a replay rejoins the sampled run, such as at the same train, the rest is identical.
+      while (k > 0 && latest !== starts[k]) {
+        k--;
+        latest = latestStart(steps[k], latest, ds[k]);
+      }
+
+      frozen[j][run] = k > 0 ? starts[0] : latest;
+    }
+  }
+
+  return { samples, frozen };
 }
 
 export function forward(prepared: PreparedPlan, leave: number, durations: number[]): ForwardResult {
@@ -166,13 +211,14 @@ export function forward(prepared: PreparedPlan, leave: number, durations: number
 }
 
 /** Inclusive lower-tail order statistic: at least ceil(p*n) sampled latest times >= d. */
-export function departureQuantile(samples: number[], confidence: number): number | null {
+export function departureQuantile(samples: ArrayLike<number>, confidence: number): number | null {
   if (!samples.length) {
     return null;
   }
 
-  // oxlint-disable-next-line unicorn/no-array-sort -- Sort only a fresh or copied array; preserve the existing ES2022 browser target.
-  const sorted = [...samples].sort((a, b) => a - b);
+  // Typed arrays sort numerically without a comparator, which is several times faster.
+  // oxlint-disable-next-line unicorn/no-array-sort -- Sort only a fresh copy; preserve the existing ES2022 browser target.
+  const sorted = Float64Array.from(samples).sort();
   const index = samples.length - Math.ceil(confidence * samples.length);
   const value = sorted[Math.max(0, index)];
 
@@ -218,7 +264,7 @@ export function analyze(scenario: Scenario, plan: Plan, count = SAMPLE_COUNT): A
       });
     });
 
-    const samples = durations.map((ds) => backward(prepared, ds));
+    const { samples, frozen } = simulate(prepared, durations);
     const recommendation = departureQuantile(samples, scenario.confidence);
 
     const typical = backward(
@@ -236,14 +282,7 @@ export function analyze(scenario: Scenario, plan: Plan, count = SAMPLE_COUNT): A
 
     const sensitivities = prepared.steps
       .map((step, j) => {
-        const frozen = durations.map((ds) =>
-          backward(
-            prepared,
-            ds.map((d, k) => (k === j ? step.mode : d)),
-          ),
-        );
-
-        const fixedDeparture = departureQuantile(frozen, scenario.confidence);
+        const fixedDeparture = departureQuantile(frozen[j], scenario.confidence);
 
         return {
           id: step.id,
@@ -281,6 +320,41 @@ export function analyze(scenario: Scenario, plan: Plan, count = SAMPLE_COUNT): A
   } catch (error) {
     return { ...base, error: errorMessage(error) };
   }
+}
+
+const reusable = new WeakMap<Plan, ReusableAnalysis>();
+
+/** Analyze every plan, reusing results for plans an edit did not touch. Plans must be immutable. */
+export function analyzePlans(scenario: Scenario): Analysis[] {
+  try {
+    validateScenario(scenario);
+  } catch {
+    // One invalid field makes every plan invalid, so nothing can be reused.
+    return scenario.plans.map((plan) => analyze(scenario, plan));
+  }
+
+  // Blank only what cannot affect a result, so a new scenario field is an input by default.
+  const inputs = JSON.stringify({
+    ...scenario,
+    id: "",
+    name: "",
+    assumption: "",
+    activePlanId: "",
+    plans: [],
+  });
+
+  return scenario.plans.map((plan) => {
+    const known = reusable.get(plan);
+
+    if (known?.inputs === inputs) {
+      return known.analysis;
+    }
+
+    const analysis = analyze(scenario, plan);
+    reusable.set(plan, { inputs, analysis });
+
+    return analysis;
+  });
 }
 
 export function journeySummary(analysis: Analysis, leave: number) {
@@ -347,6 +421,11 @@ export function histogram(samples: number[], bins = 28): Histogram | null {
   }
 
   return { min, max: Math.max(max, min + MINUTE), counts };
+}
+
+interface ReusableAnalysis {
+  inputs: string;
+  analysis: Analysis;
 }
 
 interface ConnectionRisk {

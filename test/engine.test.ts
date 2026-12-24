@@ -6,6 +6,7 @@ import { assert, describe, expect, it } from "vitest";
 import { airportDemo, appointmentDemo } from "@/demo";
 import {
   analyze,
+  analyzePlans,
   journeySummary,
   backward,
   coverageAt,
@@ -585,5 +586,67 @@ describe("reusing a saved journey", () => {
     expect(analyze(copy, copy.plans[0]).error).toContain("01:30 occurs twice");
     copy.disambiguation = "later";
     expect(analyze(copy, copy.plans[0]).recommendation).toBe(Date.parse("2026-11-01T05:30Z"));
+  });
+});
+
+describe("reused work", () => {
+  it("reports each sensitivity as the gain from fixing that step at its typical duration", () => {
+    const s = airportDemo();
+    const [plan] = s.plans;
+    const { recommendation, sensitivities } = analyze(s, plan);
+    assert(recommendation !== null);
+
+    for (const { id, minutes } of sensitivities) {
+      const fixedPlan = {
+        ...plan,
+        steps: plan.steps.map((x) => (x.id === id ? { ...x, min: x.mode, max: x.mode } : x)),
+      };
+
+      const fixedStep = analyze({ ...s, plans: [fixedPlan, s.plans[1]] }, fixedPlan);
+      assert(fixedStep.recommendation !== null);
+      expect(minutes, id).toBe((fixedStep.recommendation - recommendation) / MINUTE);
+    }
+
+    expect(sensitivities.some(({ minutes }) => minutes > 0)).toBe(true);
+  });
+
+  it("recomputes only the edited plan, and nothing when only text or the selection changes", () => {
+    const s = airportDemo();
+    const [rail, drive] = analyzePlans(s);
+    const renamed = { ...s, name: "Renamed", assumption: "", activePlanId: "drive-plan" };
+    const [renamedRail, renamedDrive] = analyzePlans(renamed);
+    expect(renamedRail).toBe(rail);
+    expect(renamedDrive).toBe(drive);
+
+    const [first, ...others] = s.plans[1].steps;
+    const slower = { ...s.plans[1], steps: [{ ...first, mode: 60 }, ...others] };
+    const [sameRail, slowerDrive] = analyzePlans({ ...s, plans: [s.plans[0], slower] });
+    expect(sameRail).toBe(rail);
+    expect(slowerDrive.recommendation).toBeLessThan(drive.recommendation ?? 0);
+  });
+
+  it.each<Partial<Scenario>>([
+    { arrivalLocal: "2026-10-03T08:15" },
+    { timeZone: "America/New_York" },
+    { disambiguation: "later" },
+    { earliestLocal: "2026-10-03T07:00" },
+    { confidence: 0.99 },
+    { linkedDelays: 1 },
+    { finalBuffer: 25 },
+    { name: "" },
+  ])("does not show a stale result after changing %o", (patch) => {
+    const s = airportDemo();
+    analyzePlans(s);
+    const edited = { ...s, ...patch };
+    expect(analyzePlans(edited)).toEqual(edited.plans.map((plan) => analyze(edited, plan)));
+  });
+
+  it("keeps a repeated clock time distinct per zone and occurrence", () => {
+    const repeated = "2026-11-01T01:30";
+    const pacific = "America/Los_Angeles";
+    const earlier = parseTime(repeated, pacific, "earlier");
+    expect(parseTime(repeated, pacific, "later") - earlier).toBe(60 * MINUTE);
+    expect(earlier - parseTime(repeated, "America/Denver", "earlier")).toBe(60 * MINUTE);
+    expect(() => parseTime(repeated, pacific)).toThrow("occurs twice");
   });
 });
