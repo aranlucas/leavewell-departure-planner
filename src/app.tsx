@@ -2,7 +2,7 @@ import { errorMessage, LIMITS } from "./model";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CornerUpRight, Download, HardDrive, Save } from "lucide-react";
 import { airportDemo } from "./demo";
-import { analyze, SAMPLE_COUNT } from "./engine";
+import { analyzePlans, SAMPLE_COUNT } from "./engine";
 import type { Scenario } from "./model";
 import { persistWorkspace, readWorkspace } from "./storage";
 import { exportScenario, validateScenario } from "./validation";
@@ -76,7 +76,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [offset, setOffset] = useState(0);
 
-  const analyses = useMemo(() => scenario.plans.map((p) => analyze(scenario, p)), [scenario]);
+  const analyses = useMemo(() => analyzePlans(scenario), [scenario]);
 
   const active = scenario.plans.find((p) => p.id === scenario.activePlanId);
 

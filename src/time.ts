@@ -3,12 +3,39 @@ import type { Disambiguation } from "./model";
 
 export const MINUTE = 60_000;
 
-/** Civil time is resolved once; all travel durations are elapsed milliseconds. */
+// Enough for every departure of a full-size scenario (5 plans × 20 steps × 200 entries).
+const PARSED_TIMES_LIMIT = 20_000;
+
+const parsedTimes = new Map<string, number>();
+
+/**
+ * Civil time is resolved once; all travel durations are elapsed milliseconds.
+ * Every edit re-reads whole timetables, so successful results are remembered.
+ */
 export function parseTime(
   value: string,
   zone: string,
   disambiguation: Disambiguation = "reject",
 ): number {
+  const key = `${disambiguation}|${zone}|${value}`;
+  const known = parsedTimes.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const epoch = resolveTime(value, zone, disambiguation);
+
+  if (parsedTimes.size >= PARSED_TIMES_LIMIT) {
+    parsedTimes.clear();
+  }
+
+  parsedTimes.set(key, epoch);
+
+  return epoch;
+}
+
+function resolveTime(value: string, zone: string, disambiguation: Disambiguation): number {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?$/.test(value)) {
     throw new Error("Use a full date and time, such as 2026-10-03T06:12.");
   }
