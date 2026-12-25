@@ -47,9 +47,9 @@ Preconditions: Launch, Doctor and Helpers have passed.
 4. Ask the server for good and bad paths. Expect `200`, `404`, `403`, `400`, `405`, then a `content-security-policy` line.
 
    ```sh
-   for p in /any/route /missing.js /..%2fpackage.json /%zz; do curl -s -o /dev/null -w "%{http_code} $p\n" --path-as-is "$URL$p"; done
-   curl -s -o /dev/null -w '%{http_code} POST\n' -X POST "$URL/"
-   curl -sI "$URL/" | grep -i '^content-security-policy'
+   for p in /any/route /missing.js /..%2fpackage.json /%zz; do req -o /dev/null -w "%{http_code} $p\n" --path-as-is "$URL$p"; done
+   req -o /dev/null -w '%{http_code} POST\n' -X POST "$URL/"
+   req -I "$URL/" | grep -i '^content-security-policy'
    ```
 
 5. Read the console. Expect no errors.
