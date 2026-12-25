@@ -5,6 +5,9 @@ import { useState } from "react";
 import type { Step } from "../model";
 import { Field, NumberField } from "./field";
 
+/** A cleared number field holds NaN until the traveler types again. */
+const minutesLabel = (minutes: number) => (Number.isFinite(minutes) ? minutes : "—");
+
 export default function StepEditor({
   step,
   index,
@@ -40,11 +43,11 @@ export default function StepEditor({
         </span>
         <span className="step-range">
           <strong>
-            {Number.isFinite(step.mode) ? step.mode : "—"}
+            {minutesLabel(step.mode)}
             <small> min</small>
           </strong>
           <span>
-            {step.min}–{step.max} range
+            {minutesLabel(step.min)}–{minutesLabel(step.max)} range
           </span>
         </span>
         <ChevronDown size={17} className={open ? "rotate" : ""} />

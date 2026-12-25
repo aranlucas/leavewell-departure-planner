@@ -132,6 +132,13 @@ test("invalid duration and missing connections show errors and recover", async (
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("a cleared duration shows a dash in the step summary, not NaN", async ({ page }) => {
+  const summary = page.getByRole("button", { name: /^Train to the airport/ });
+  await summary.click();
+  await page.getByRole("spinbutton", { name: "Fastest", exact: true }).fill("");
+  await expect(summary).toContainText("—–44 range");
+});
+
 test("earliest departure constraint fails clearly and can be corrected", async ({ page }) => {
   await expandSettings(page);
   await page.getByLabel("Earliest allowed departure").fill("2026-10-03T08:00");
@@ -171,6 +178,21 @@ test("draft and named scenario persist through reload and demo reset", async ({ 
   await page.getByRole("button", { name: "Scenarios", exact: true }).click();
   await page.getByRole("button", { name: /^My test trip/ }).click();
   await expect(page.getByLabel("Scenario name", { exact: true })).toHaveValue("My test trip");
+});
+
+test("saving after a demo reset adds a scenario instead of replacing the saved one", async ({
+  page,
+}) => {
+  const name = page.getByLabel("Scenario name", { exact: true });
+  await name.fill("First trip");
+  await page.getByRole("button", { name: "Save scenario", exact: true }).click();
+  await page.getByRole("button", { name: "Dismiss notification" }).click();
+  await resetDraft(page);
+  await name.fill("Second trip");
+  await page.getByRole("button", { name: "Save scenario", exact: true }).click();
+  await page.getByRole("button", { name: "Scenarios", exact: true }).click();
+
+  await expect(page.locator(".saved-row strong")).toHaveText(["First trip", "Second trip"]);
 });
 
 test("portable export downloads inputs, invalid import rejects, valid import recovers", async ({

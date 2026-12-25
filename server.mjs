@@ -30,7 +30,17 @@ async function serveRequest(req, res) {
     return;
   }
 
-  const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  let pathname;
+
+  try {
+    // A target such as "//" is not a valid URL.
+    pathname = new URL(req.url ?? "/", "http://localhost").pathname;
+  } catch {
+    res.writeHead(400);
+    res.end();
+
+    return;
+  }
 
   if (pathname === "/healthz") {
     res.writeHead(200, { "Content-Type": "text/plain" });
