@@ -1,4 +1,4 @@
-import { errorMessage, LIMITS } from "./model";
+import { errorMessage, LIMITS, uid } from "./model";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CornerUpRight, Download, HardDrive, Save } from "lucide-react";
 import { airportDemo } from "./demo";
@@ -329,7 +329,8 @@ export default function App() {
               type="button"
               className="button primary"
               onClick={() => {
-                load(airportDemo());
+                // A fresh ID, or saving this draft would replace a scenario saved from the first demo.
+                load({ ...airportDemo(), id: uid() });
                 setReset(false);
                 setPauseSaving(false);
               }}

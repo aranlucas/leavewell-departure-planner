@@ -39,3 +39,10 @@ test("an asset URL that falls back to the app shell must revalidate", async ({ r
   expect(fallback.headers()["content-type"]).toContain("text/html");
   expect(fallback.headers()["cache-control"]).toBe("no-cache");
 });
+
+test("a request target that is not a valid URL is the client's error", async ({
+  request,
+  baseURL,
+}) => {
+  expect((await request.get(`${baseURL ?? ""}//`)).status()).toBe(400);
+});
