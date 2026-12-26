@@ -32,6 +32,7 @@ Keep port 4310 free.
 
 ## Data recovery
 
+- If another tab changes the workspace, saving pauses in the older tab on its next write. Export your edits before reloading that tab. Device saving requires a browser with Web Locks on HTTPS or localhost.
 - If device storage is unavailable or full, changes stay in memory. Export each scenario you need before closing the tab, then use **Retry device saving**.
 - If stored data cannot be read, automatic saving pauses and the existing bytes are preserved. Back up the `leavewell.v1` localStorage value before retrying; retrying overwrites it.
 

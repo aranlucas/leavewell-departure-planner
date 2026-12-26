@@ -1,10 +1,10 @@
 import { errorMessage, LIMITS, uid } from "./model";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, BookOpen, CornerUpRight, Download, HardDrive, Save } from "lucide-react";
 import { airportDemo } from "./demo";
 import { analyzePlans, SAMPLE_COUNT } from "./engine";
 import type { Scenario } from "./model";
-import { persistWorkspace, readWorkspace } from "./storage";
+import { readWorkspace } from "./storage";
 import { exportScenario, validateScenario } from "./validation";
 import { MINUTE } from "./time";
 import { Field } from "./components/field";
@@ -15,6 +15,9 @@ import WorkspaceFooter from "./components/workspace-footer";
 import Timeline from "./components/timeline";
 import Result from "./components/result";
 import Dialog from "./components/dialog";
+
+const removalWarning =
+  "Copy removed from this tab. Complete inputs and restore device saving to keep this change after reload.";
 
 function MethodNote() {
   return (
@@ -70,6 +73,7 @@ export default function App() {
   const [saved, setSaved] = useState(initial.saved);
   const [storageWarning, setStorageWarning] = useState(initial.warning);
   const [pauseSaving, setPauseSaving] = useState(!!initial.warning);
+  const [conflict, setConflict] = useState(false);
   const [persisted, setPersisted] = useState(true);
   const [library, setLibrary] = useState(false);
   const [reset, setReset] = useState(false);
@@ -92,29 +96,58 @@ export default function App() {
 
   const leave = analysis.recommendation === null ? null : analysis.recommendation + offset * MINUTE;
 
-  const writeWorkspace = (draft: Scenario, copies: Scenario[]) => {
-    try {
-      const written = persistWorkspace(draft, copies);
-      setPersisted(written);
-      setStorageWarning("");
+  const writeWorkspace = useCallback(
+    (draft: Scenario, copies: Scenario[], action: "save" | "delete" | "retry" | "draft") => {
+      initial
+        .persist(draft, copies)
+        .then((outcome) => {
+          setPersisted(outcome === "saved");
 
-      return written ? "saved" : "incomplete";
-    } catch {
-      setStorageWarning(
-        "Device storage is unavailable or full. Your changes are in memory. Export a scenario file, then retry saving.",
-      );
-      setPersisted(false);
+          if (outcome === "conflict") {
+            setConflict(true);
+            setNotice("");
+            setLibrary(false);
 
-      return "unavailable";
-    }
-  };
+            return outcome;
+          }
+
+          setStorageWarning("");
+
+          if (action === "save" && outcome === "saved") {
+            setPauseSaving(false);
+            setNotice("Scenario saved on this device.");
+          } else if (action === "delete") {
+            setNotice(
+              outcome === "saved"
+                ? "Saved copy removed. The current draft is unchanged."
+                : removalWarning,
+            );
+          }
+
+          return outcome;
+        })
+        .catch(() => {
+          setStorageWarning(
+            "Device storage is unavailable or full. Your changes are in memory. Export a scenario file, then retry saving.",
+          );
+          setPersisted(false);
+
+          if (action === "retry") {
+            setNotice("Device saving is still unavailable. Export a file for now.");
+          } else if (action === "delete") {
+            setNotice(removalWarning);
+          }
+        });
+    },
+    [initial],
+  );
 
   useEffect(() => {
-    if (!pauseSaving) {
-      // oxlint-disable-next-line react/set-state-in-effect -- Report storage I/O outside render.
-      writeWorkspace(scenario, saved);
+    // Opening a second tab must not rewrite an existing workspace during normalization.
+    if (initial.empty) {
+      writeWorkspace(initial.draft, initial.saved, "draft");
     }
-  }, [scenario, saved, pauseSaving]);
+  }, [initial, writeWorkspace]);
   useEffect(() => {
     if (!notice) {
       return;
@@ -125,14 +158,20 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const update = (patch: Partial<Scenario>) => {
-    setScenario((s) => ({ ...s, ...patch }));
+  const edit = (draft: Scenario, resume = false) => {
+    // Request the lock during the edit, before recalculating and painting the result.
+    if ((!pauseSaving || resume) && !conflict) {
+      writeWorkspace(draft, saved, "draft");
+    }
+
+    setScenario(draft);
     setOffset(0);
   };
 
-  const load = (s: Scenario) => {
-    setScenario(structuredClone(s));
-    setOffset(0);
+  const update = (patch: Partial<Scenario>) => edit({ ...scenario, ...patch });
+
+  const load = (s: Scenario, resume = false) => {
+    edit(structuredClone(s), resume);
     setLibrary(false);
     setNotice(`Opened “${s.name}”.`);
   };
@@ -153,10 +192,7 @@ export default function App() {
 
       setSaved(next);
 
-      if (writeWorkspace(scenario, next) === "saved") {
-        setPauseSaving(false);
-        setNotice("Scenario saved on this device.");
-      }
+      writeWorkspace(scenario, next, "save");
     } catch (error) {
       setNotice(errorMessage(error));
     }
@@ -191,12 +227,12 @@ export default function App() {
   const deleteSaved = (id: string) => {
     const next = saved.filter((x) => x.id !== id);
     setSaved(next);
-    const outcome = pauseSaving ? "paused" : writeWorkspace(scenario, next);
-    setNotice(
-      outcome === "saved"
-        ? "Saved copy removed. The current draft is unchanged."
-        : "Copy removed from this tab. Complete inputs and restore device saving to keep this change after reload.",
-    );
+
+    if (pauseSaving || conflict) {
+      setNotice(removalWarning);
+    } else {
+      writeWorkspace(scenario, next, "delete");
+    }
   };
 
   return (
@@ -258,35 +294,39 @@ export default function App() {
             </Field>
             <span className="draft-status">
               <HardDrive size={13} />
-              {pauseSaving
+              {pauseSaving || conflict
                 ? "Device saving paused"
                 : persisted
                   ? "Draft saved on this device"
                   : "Complete fields to save draft"}
             </span>
           </div>
-          <button type="button" className="button save-button" onClick={save}>
+          <button type="button" className="button save-button" onClick={save} disabled={conflict}>
             <Save size={16} />
             Save scenario
           </button>
         </div>
-        {storageWarning && (
+        {conflict ? (
           <div className="warning-banner" role="alert">
-            <div>{storageWarning}</div>
-            <button
-              type="button"
-              className="button"
-              onClick={() => {
-                setPauseSaving(false);
-
-                if (writeWorkspace(scenario, saved) === "unavailable") {
-                  setNotice("Device saving is still unavailable. Export a file for now.");
-                }
-              }}
-            >
-              Retry device saving
-            </button>
+            Your workspace changed in another tab. Changes here are only in memory. Export your
+            edits before reloading to see the latest saved scenarios.
           </div>
+        ) : (
+          storageWarning && (
+            <div className="warning-banner" role="alert">
+              <div>{storageWarning}</div>
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setPauseSaving(false);
+                  writeWorkspace(scenario, saved, "retry");
+                }}
+              >
+                Retry device saving
+              </button>
+            </div>
+          )
         )}
         <ArrivalSettings scenario={scenario} update={update} />
         <div className="planner-layout">
@@ -330,7 +370,7 @@ export default function App() {
               className="button primary"
               onClick={() => {
                 // A fresh ID, or saving this draft would replace a scenario saved from the first demo.
-                load({ ...airportDemo(), id: uid() });
+                load({ ...airportDemo(), id: uid() }, true);
                 setReset(false);
                 setPauseSaving(false);
               }}
