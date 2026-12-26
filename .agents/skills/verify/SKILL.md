@@ -14,24 +14,32 @@ Run everything from the repository root in one zsh or bash shell.
 The production build runs through portless with a private proxy and a scratch home folder. The dev server has no offline cache. Two runs can share a machine from two checkouts.
 
 ```sh
-EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; RUN=$(mktemp -d); NAME=verify.leavewell; STORE=$(pnpm store path); APP=; CHECKED=
-export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0
 portless() { HOME=$RUN/home node_modules/.bin/portless "$@"; }
-app() { export HOME=$RUN/home; exec node_modules/.bin/portless run --no-worktree --name $NAME node server.mjs; }
-family() { local p; for p in "$@"; do echo "$p"; family $(pgrep -P "$p"); done; }
-alive() { ps -o pid=,lstart= -p "$(paste -sd, - < "$1")"; }
+app() { export HOME=$RUN/home; cd "$RUN/app" && exec node_modules/.bin/portless run --no-worktree --name $NAME node server.mjs; }
 launch() {
+  RUN=; APP=; CHECKED=; NAME=verify.leavewell
+  EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)} && [ -n "$EVIDENCE" ] || return 1
+  RUN=$(mktemp -d) && [ -n "$RUN" ] && RUN=$(cd "$RUN" && pwd -P) || { RUN=; return 1; }
+  printf '%s\n' "$RUN $EVIDENCE" > "$RUN/.verify-run" || return 1
+  echo "RUN=$RUN EVIDENCE=$EVIDENCE"
+  export PORTLESS_STATE_DIR=$RUN/portless PORTLESS_HTTPS=0 PORTLESS_SYNC_HOSTS=0
+  STORE=$(pnpm store path) || return 1
   mkdir -p "$EVIDENCE" "$RUN/home" && HUSKY=0 HOME=$RUN/home pnpm install --frozen-lockfile --store-dir "$STORE" < /dev/null &&
     HOME=$RUN/home pnpm run build && HOME=$RUN/home npm install --silent --prefix "$RUN/cli" @playwright/cli@0.1.27 || return 1
-  export PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+  mkdir "$RUN/app" && ln -s "$PWD"/{node_modules,package.json,dist,server.mjs} "$RUN/app/" || return 1
+  PORTLESS_PORT=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+  [ -n "$PORTLESS_PORT" ] && export PORTLESS_PORT || return 1
   app > "$EVIDENCE/app.log" 2>&1 < /dev/null & APP=$!
   URL=$(portless get $NAME --no-worktree)
   curl -sf --retry 40 --retry-delay 1 --retry-all-errors "$URL/healthz"; local ok=$?
   [ -s "$RUN/portless/proxy.pid" ] || { echo "the proxy port was taken"; ok=1; }
-  family $APP $(cat "$RUN/portless/proxy.pid") > "$RUN/pids"; alive "$RUN/pids" > "$RUN/started"
+  local dirs
+  dirs=$(lsof -a -u "$(id -u)" -d cwd -Fpn) || return 1
+  printf '%s\n' "$dirs" | awk -v dir="$RUN/app" '/^p/ {p=substr($0,2)} $0=="n" dir {print p}' > "$RUN/pids" || return 1
+  grep -qx "$APP" "$RUN/pids" || return 1
   return $ok
 }
-launch; echo " launch $?"
+launch && echo " launch 0" || { echo " launch failed"; false; }
 ```
 
 `ok launch 0` means the app answers. If not, read `$EVIDENCE/app.log` and go to Clean up.
@@ -82,20 +90,38 @@ Everything goes in `$EVIDENCE`, outside the repository. Open every screenshot. P
 
 ## Clean up
 
-Works after a crash too: it stops only processes that this launch recorded.
+After an interruption, use the printed `RUN` and `EVIDENCE` in the repository root. Only this run starts processes in its private app folder.
 
 ```sh
-cli close
-[ -n "$APP" ] && { kill $APP; wait $APP; } 2> /dev/null
-[ -s "$RUN/portless/proxy.pid" ] && portless proxy stop   # without that file it would stop any proxy on the port
-left() { [ -f "$RUN/started" ] && alive "$RUN/pids" | grep -Fxf "$RUN/started" | awk '{ print $1 }'; }
-for p in $(left); do kill "$p"; done
-for i in $(seq 20); do [ -z "$(left)" ] && break; sleep 0.5; done
-[ -z "$(left)" ] && [ -z "$(pgrep -f "$RUN")" ] && rm -rf "${RUN:?}" && echo "all stopped"
-ls "$EVIDENCE"; echo "evidence: $EVIDENCE"; git status --short
+left() {
+  local ids dirs
+  dirs=$(lsof -a -u "$(id -u)" -d cwd -Fpn) && ids=$(ps -ax -o pid=) || return 1
+  printf '%s\n' "$ids" "$dirs" | awk -v me="$$" -v dir="$RUN/app" '
+    /^ *[0-9]+$/ { live[$1]=1 }
+    /^p/ { p=substr($0,2) }
+    /^n/ { if (p==me) seen=1; if ($0=="n" dir && live[p] && p!=me) print p }
+    END { if (!(seen && live[me])) exit 1 }'
+}
+clean_up() {
+  local pids i
+  [ -n "$RUN" ] && [ -f "$RUN/.verify-run" ] && [ "$(cat "$RUN/.verify-run")" = "$RUN $EVIDENCE" ] &&
+    [ "$(cd "$RUN" && pwd -P)" = "$RUN" ] && pids=$(left) || { echo "STOP: cannot verify run or processes"; return 1; }
+  if [ -x "$RUN/cli/node_modules/.bin/playwright-cli" ]; then
+    (cd "$EVIDENCE" && HOME=$RUN/home "$RUN/cli/node_modules/.bin/playwright-cli" -s="${RUN##*/}" close) || return 1
+  fi
+  for i in {1..20}; do
+    pids=$(left) || return 1
+    [ -n "$pids" ] || break
+    printf '%s\n' "$pids" | xargs kill -TERM 2>/dev/null
+    sleep 0.5
+  done
+  [ -z "$pids" ] && rm -rf "${RUN:?}" && CHECKED= && echo "all stopped" || return 1
+  ls "$EVIDENCE" && echo "evidence: $EVIDENCE" && git status --short
+}
+clean_up
 ```
 
-Expect `all stopped`, after `Proxy stopped.` if the app had started. Keep `$EVIDENCE`. The checkout must show only your own changes.
+Expect `all stopped`. Keep `$EVIDENCE`. The checkout must show only your own changes.
 
 ## Report
 
