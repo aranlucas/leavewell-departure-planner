@@ -83,7 +83,8 @@ function stage() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "verify-cleanup-")));
 
   roots.push(root);
-  spawnSync("git", ["init", "-q", root]);
+  // Hooks export GIT_DIR, so initialize the stand-in checkout without inheriting it.
+  spawnSync("git", ["init", "-q", root], { env: { PATH: process.env.PATH } });
 
   const run = join(root, "run");
   const evidence = join(root, "evidence");
