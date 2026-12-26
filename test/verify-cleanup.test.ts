@@ -84,7 +84,7 @@ function stage() {
 
   roots.push(root);
   // Hooks export GIT_DIR, so initialize the stand-in checkout without inheriting it.
-  spawnSync("git", ["init", "-q", root], { env: { PATH: process.env.PATH } });
+  spawnSync("git", ["init", "-q", root], { env: { NODE_ENV: "test", PATH: process.env.PATH } });
 
   const run = join(root, "run");
   const evidence = join(root, "evidence");
