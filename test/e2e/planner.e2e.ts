@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { airportDemo } from "@/demo";
-import { exportScenario } from "@/validation";
+import { exportScenario, parseScenarioFile } from "@/validation";
 import type { Page } from "@playwright/test";
 
 const errors = new WeakMap<Page, string[]>();
@@ -456,11 +456,8 @@ test("existing device workspace migrates without losing named scenarios or chang
     }
   }
 
-  await page.evaluate(
-    (scenario) =>
-      localStorage.setItem("leavewell.v1", JSON.stringify({ draft: scenario, saved: [scenario] })),
-    legacy,
-  );
+  const original = JSON.stringify({ draft: legacy, saved: [legacy] });
+  await page.evaluate((raw) => localStorage.setItem("leavewell.v1", raw), original);
   await page.reload();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("recommendation")).toHaveText(before);
@@ -470,6 +467,7 @@ test("existing device workspace migrates without losing named scenarios or chang
   await expect(
     page.getByRole("dialog").getByRole("button", { name: /^Legacy saved trip/ }),
   ).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("leavewell.v1"))).toBe(original);
 });
 
 test("offset-bearing imported constraints remain visible and editable", async ({ page }) => {
@@ -517,6 +515,20 @@ test("what-if arrival inside the reserved buffer reports that buffer unmet", asy
   );
 });
 
+// Saves take an origin-wide Web Lock, so a reload right after an edit can beat the write.
+// Wait until no lock is held or queued before reloading.
+async function flushWrites(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const { held = [], pending = [] } = await navigator.locks.query();
+
+        return held.length + pending.length;
+      }),
+    )
+    .toBe(0);
+}
+
 test("deleting with an incomplete draft does not claim durable success", async ({ page }) => {
   await page.getByRole("button", { name: "Save scenario", exact: true }).click();
   await page.getByLabel("Scenario name", { exact: true }).fill("");
@@ -529,6 +541,7 @@ test("deleting with an incomplete draft does not claim durable success", async (
   );
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.getByLabel("Scenario name", { exact: true }).fill("Recovered draft");
+  await flushWrites(page);
   await page.reload();
   await page.getByRole("button", { name: "Scenarios", exact: true }).click();
   await expect(
@@ -549,6 +562,7 @@ test("reuse a saved journey and confirm copied departures without changing the o
   await page.getByLabel("New time zone").fill("Europe/Paris");
   await page.getByRole("button", { name: "Create copy" }).click();
   await expect(result).toHaveText("—");
+  await flushWrites(page);
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("confirm or replace");
   await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue("Europe/Paris");
@@ -563,3 +577,58 @@ test("reuse a saved journey and confirm copied departures without changing the o
   await expect(page.getByLabel("Time zone", { exact: true })).toHaveValue("America/Los_Angeles");
   await expect(result).not.toHaveText("—");
 });
+
+for (const change of ["save after reset", "delete"] as const) {
+  test(`a stale tab keeps its edits without undoing another tab's ${change}`, async ({
+    page,
+    context,
+  }) => {
+    const name = page.getByLabel("Scenario name", { exact: true });
+    const save = page.getByRole("button", { name: "Save scenario" });
+    await name.fill("First trip");
+    await save.click();
+    await expect(page.getByRole("status")).toContainText("Scenario saved");
+
+    const other = await context.newPage();
+    await other.goto("/");
+    await expect(other.getByLabel("Scenario name", { exact: true })).toHaveValue("First trip");
+
+    if (change === "save after reset") {
+      await resetDraft(other);
+      await other.getByLabel("Scenario name", { exact: true }).fill("Second trip");
+      await other.getByRole("button", { name: "Save scenario" }).click();
+      await expect(other.getByRole("status")).toContainText("Scenario saved");
+    } else {
+      await other.getByRole("button", { name: "Scenarios", exact: true }).click();
+      await other.getByRole("button", { name: "Delete saved First trip" }).click();
+      await expect(other.getByRole("status")).toContainText("Saved copy removed");
+    }
+
+    const stored = () => page.evaluate(() => localStorage.getItem("leavewell.v1"));
+    const before = await stored();
+    expect(JSON.parse(before ?? "null")).toMatchObject({
+      saved: change === "delete" ? [] : [{ name: "First trip" }, { name: "Second trip" }],
+    });
+
+    if (change === "save after reset") {
+      await save.click();
+    } else {
+      await name.fill("Local edit");
+    }
+
+    expect(await stored()).toBe(before);
+    await expect(page.getByRole("alert")).toContainText("another tab");
+    await expect(save).toBeDisabled();
+
+    if (change === "save after reset") {
+      await name.fill("Local edit");
+    }
+
+    await expect(name).toHaveValue("Local edit");
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export/ }).click();
+    const file = await download;
+    expect(parseScenarioFile(await readFile(await file.path(), "utf8")).name).toBe("Local edit");
+    expect(await stored()).toBe(before);
+  });
+}

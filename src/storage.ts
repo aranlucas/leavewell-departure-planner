@@ -10,6 +10,8 @@ export interface Workspace {
   draft: Scenario;
   saved: Scenario[];
   warning: string;
+  empty: boolean;
+  persist: (draft: Scenario, saved: Scenario[]) => Promise<"saved" | "incomplete" | "conflict">;
 }
 
 const workspaceSchema = z.object({
@@ -18,10 +20,34 @@ const workspaceSchema = z.object({
 });
 
 export function readWorkspace(): Workspace {
-  const fallback = { draft: airportDemo(), saved: [], warning: "" };
+  let raw: string | null = null;
+
+  // Each open workspace owns its last observed bytes. Check and replace them
+  // under one origin-wide lock, including explicit saves, retries and deletes.
+  const persist: Workspace["persist"] = async (draft, saved) => {
+    const outcome = await navigator.locks.request(STORAGE_KEY, () => {
+      if (localStorage.getItem(STORAGE_KEY) !== raw) {
+        return "conflict";
+      }
+
+      if (!canPersist(draft, saved)) {
+        return "incomplete";
+      }
+
+      const next = JSON.stringify({ draft, saved });
+      localStorage.setItem(STORAGE_KEY, next);
+      raw = next;
+
+      return "saved";
+    });
+
+    return outcome;
+  };
+
+  const fallback = { draft: airportDemo(), saved: [], warning: "", empty: true, persist };
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    raw = localStorage.getItem(STORAGE_KEY);
 
     if (!raw) {
       return fallback;
@@ -35,17 +61,20 @@ export function readWorkspace(): Workspace {
       draft: normalizeScenario(workspace.draft),
       saved: workspace.saved.map((scenario) => normalizeScenario(scenario)),
       warning: "",
+      empty: false,
+      persist,
     };
   } catch {
     return {
       ...fallback,
+      empty: false,
       warning:
         "Device storage could not be read. The demo is open; your existing storage has not been erased. Export your work as a backup.",
     };
   }
 }
 
-export function persistWorkspace(draft: Scenario, saved: Scenario[]): boolean {
+function canPersist(draft: Scenario, saved: Scenario[]): boolean {
   try {
     validateScenario(draft);
 
@@ -55,8 +84,6 @@ export function persistWorkspace(draft: Scenario, saved: Scenario[]): boolean {
   } catch {
     return false;
   } // Never overwrite a valid stored draft with an incomplete editor value.
-
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ draft, saved }));
 
   return true;
 }

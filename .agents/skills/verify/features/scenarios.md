@@ -4,7 +4,7 @@ A traveler can keep up to 20 named scenarios on the device, reuse one for anothe
 
 ## Sub-features
 
-- Save, reopen and delete
+- Save, reopen and delete across tabs
 - Reuse a journey on a new date, with timetables to confirm
 - Export and import
 
@@ -55,10 +55,22 @@ load() { quiet run-code "async page => { await page.getByLabel('Import scenario 
    jq '.scenario.plans[0].steps[0].min = 900' "$EVIDENCE/good.json" > "$EVIDENCE/order.json"; load "$EVIDENCE/order.json" 'use fastest'
    ```
 
-5. Delete the saved copy. Expect the draft to stay: `["Round trip",[]]`.
+5. Open the same workspace in a second tab. Delete the saved copy in the first tab. Expect the draft to stay, with `["Round trip",[]]`.
 
    ```sh
+   quiet tab-new "$URL/"; look
+   quiet tab-select 0
    tap "'Scenarios', exact: true"; tap "'Delete saved First trip'"; stored
+   ```
+
+6. Edit the older tab. Expect `Local edit` and a warning about another tab. Storage must still show `["Round trip",[]]`. Export the edit before closing the tab. The file must contain `Local edit`.
+
+   ```sh
+   quiet tab-select 1
+   fill 'Scenario name' 'Local edit'; look; stored
+   quiet run-code "async page => { const d = page.waitForEvent('download'); await page.getByRole('button', { name: /^Export/ }).click(); await (await d).saveAs('$EVIDENCE/local.json') }"
+   jq -r .scenario.name "$EVIDENCE/local.json"
+   quiet tab-close 1
    ```
 
 ## Gotchas

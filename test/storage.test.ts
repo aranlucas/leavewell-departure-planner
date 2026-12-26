@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { airportDemo } from "@/demo";
-import { persistWorkspace, readWorkspace, STORAGE_KEY } from "@/storage";
+import { readWorkspace, STORAGE_KEY } from "@/storage";
 
 function mockStorage(raw: string | null) {
   const setItem = vi.fn();
@@ -43,11 +43,11 @@ it.each([
   expect(storage.setItem).not.toHaveBeenCalled();
 });
 
-it("does not overwrite storage with an incomplete editor draft", () => {
+it("does not overwrite storage with an incomplete editor draft", async () => {
   const storage = mockStorage("retained");
   const scenario = airportDemo();
   scenario.plans = [];
-  expect(persistWorkspace(scenario, [])).toBe(false);
+  expect(await readWorkspace().persist(scenario, [])).toBe("incomplete");
   expect(storage.setItem).not.toHaveBeenCalled();
 });
 
@@ -76,10 +76,10 @@ it("rejects a malformed later saved entry without partially loading or overwriti
   expect(storage.setItem).not.toHaveBeenCalled();
 });
 
-it("retains incomplete date text in a structurally valid editor draft", () => {
+it("retains incomplete date text in a structurally valid editor draft", async () => {
   const scenario = { ...airportDemo(), arrivalLocal: "incomplete date" };
   const storage = mockStorage(null);
-  expect(persistWorkspace(scenario, [])).toBe(true);
+  expect(await readWorkspace().persist(scenario, [])).toBe("saved");
   expect(storage.setItem).toHaveBeenCalledWith(
     STORAGE_KEY,
     JSON.stringify({ draft: scenario, saved: [] }),
@@ -88,7 +88,7 @@ it("retains incomplete date text in a structurally valid editor draft", () => {
 
 it.each(["malformed", "over capacity"])(
   "rejects a %s saved collection before replacing good bytes",
-  (kind) => {
+  async (kind) => {
     const storage = mockStorage("retained");
     const draft = airportDemo();
 
@@ -97,17 +97,53 @@ it.each(["malformed", "over capacity"])(
         ? [{ ...draft, confidence: NaN }]
         : Array.from({ length: 21 }, airportDemo);
 
-    expect(persistWorkspace(draft, saved)).toBe(false);
+    expect(await readWorkspace().persist(draft, saved)).toBe("incomplete");
     expect(storage.setItem).not.toHaveBeenCalled();
   },
 );
 
-it("keeps local workspace saves independent of the portable export byte limit", () => {
+it("keeps local workspace saves independent of the portable export byte limit", async () => {
   const storage = mockStorage(null);
   const draft = { ...airportDemo(), extension: "😀".repeat(130_000) };
-  expect(persistWorkspace(draft, [draft])).toBe(true);
+  expect(await readWorkspace().persist(draft, [draft])).toBe("saved");
   expect(storage.setItem).toHaveBeenCalledWith(
     STORAGE_KEY,
     JSON.stringify({ draft, saved: [draft] }),
   );
+});
+
+it("serializes competing saves and lets only the winning workspace keep writing", async () => {
+  let raw: string | null = null;
+  vi.stubGlobal("localStorage", {
+    getItem: () => raw,
+    setItem: (_key: string, value: string) => {
+      raw = value;
+    },
+  });
+  const first = readWorkspace();
+  const second = readWorkspace();
+  const trip = { ...first.draft, name: "First trip" };
+  const stale = { ...second.draft, name: "Second trip" };
+
+  expect(await Promise.all([first.persist(trip, [trip]), second.persist(stale, [stale])])).toEqual([
+    "saved",
+    "conflict",
+  ]);
+  expect(readWorkspace().saved).toEqual([trip]);
+  expect(await first.persist(trip, [])).toBe("saved");
+  expect(await second.persist(stale, [stale])).toBe("conflict");
+  expect(readWorkspace().saved).toEqual([]);
+});
+
+it("refuses a retry when another tab repaired unreadable storage", async () => {
+  const { setItem } = mockStorage("{bad");
+  const stale = readWorkspace();
+  const repaired = airportDemo();
+  vi.stubGlobal("localStorage", {
+    getItem: () => JSON.stringify({ draft: repaired, saved: [repaired] }),
+    setItem,
+  });
+
+  expect(await stale.persist(stale.draft, [])).toBe("conflict");
+  expect(setItem).not.toHaveBeenCalled();
 });
