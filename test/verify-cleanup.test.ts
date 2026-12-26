@@ -27,7 +27,10 @@ const cleanup =
 
 const shells = ["/bin/bash", "/bin/zsh"].filter((shell) => existsSync(shell));
 
-const hasTools = spawnSync("sh", ["-c", "command -v lsof && command -v ps"]).status === 0;
+// The guide targets macOS (BSD stat, lsof); elsewhere the shell cases are skipped.
+const hasTools =
+  process.platform === "darwin" &&
+  spawnSync("sh", ["-c", "command -v lsof && command -v ps"]).status === 0;
 
 // Stubs for tools that the guide's other blocks define or that need the real app.
 const stubs = `
