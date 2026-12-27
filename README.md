@@ -1,10 +1,12 @@
 # Leavewell
 
-An offline departure planner that works backward from a hard arrival deadline. Edit walking, driving, tasks, and dated transit connections; compare alternatives and see which assumption changes the departure most.
+Enter a time you must arrive. Leavewell works backward through walks, drives, errands and scheduled connections, then shows which assumptions have the biggest effect on when to leave. Compare routes offline without sending your plans to a server.
 
 All demo values are synthetic. There is no live flight, rail, traffic, security, booking, or personal data.
 
 **Model coverage is not a calibrated forecast or a real-world guarantee.** Input bounds and schedules can be wrong; service cancellations, closures, and actual cutoffs are not inferred.
+
+![A path connects a home, a bus and a waiting train at the station.](docs/images/cover.jpg)
 
 ## Run
 

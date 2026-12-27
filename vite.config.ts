@@ -26,7 +26,14 @@ export default defineConfig({
       manifest: false,
       workbox: {
         cacheId: "leavewell-shell",
-        globPatterns: ["index.html", "assets/**/*.{js,css}", "icon.svg", "manifest.webmanifest"],
+        globPatterns: [
+          "index.html",
+          "assets/**/*.{js,css}",
+          "icon.svg",
+          "icon-*.png",
+          "apple-touch-icon.png",
+          "manifest.webmanifest",
+        ],
         navigateFallback: "/index.html",
         cleanupOutdatedCaches: true,
         clientsClaim: true,
