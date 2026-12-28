@@ -1,8 +1,1 @@
-# Agent notes
-
-- Verify with `pnpm run check:ci` (about 17 seconds on a Mac). It needs both Chromium builds (see README), the pinned pnpm on PATH and port 4310 free. No secrets needed. It does not cover real devices, other browser engines or live deployment.
-- Time zones and departure-time arithmetic use Temporal from `@js-temporal/polyfill`. Form inputs and stored data are validated with `zod`.
-- A new script (`scripts/`, `bin/`, `tools/`, root scripts, or a package script that runs one) is the last resort. First try a flag of a tool already in use, then its declarative config, a maintained plugin, a one-line package script, or a test in the existing runner. A custom script's first comment names the native option that could not do it and why. It has a test, and its PR quotes that comment.
-- For general-purpose code, use a well-maintained, typed library, starting with existing dependencies. A PR that adds a dependency says why; a PR that hand-writes what a library covers names the library and why it did not fit.
-- Each test names a specific behavior, a credible mistake it catches, and an independently justified expected result. Test contracts, not internal structure, and do not repeat implementation logic in assertions or mocks.
-- Never delete or weaken a failing test just to make the suite pass.
+`pnpm run check:ci` needs port 4310 and [both Chromium builds](README.md#check). Departure calculations use Temporal.
