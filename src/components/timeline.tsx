@@ -1,7 +1,7 @@
 import { ArrowRight, Flag, TrainFront } from "lucide-react";
 import type { Analysis, ForwardResult } from "../engine";
 import { journeySummary } from "../engine";
-import { MINUTE, connectionTimeLabel, localDate, timeLabel } from "../time";
+import { MINUTE, localDate, timeLabel, timelineTimeLabel } from "../time";
 import type { Scenario } from "../model";
 import type { PreparedPlan } from "../prepare";
 import { stepKindPresentation } from "../step-kinds";
@@ -52,6 +52,9 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
 
   const departureDate = localDate(leave, scenario.timeZone);
 
+  const label = (epoch: number | null) =>
+    timelineTimeLabel(epoch, scenario.timeZone, departureDate);
+
   return (
     <section className="timeline-section" aria-labelledby="timeline-title">
       <div className="section-heading">
@@ -65,7 +68,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
       </div>
       <div className="timeline-start">
         <span className="timeline-dot" />
-        <strong>Leave at {timeLabel(leave, scenario.timeZone)}</strong>
+        <strong>Leave at {label(leave)}</strong>
         <span>{timeLabel(leave, scenario.timeZone, true)}</span>
       </div>
       <ol className="timeline-list">
@@ -73,10 +76,6 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
           const { icon: Icon } = stepKindPresentation[row.step.kind];
           const risk = risksByStep.get(row.step.id);
           const missedCutoff = missedCutoffs.has(row.step.id);
-
-          const startDate = Number.isFinite(row.start)
-            ? localDate(row.start, scenario.timeZone)
-            : null;
 
           return (
             <li key={row.step.id}>
@@ -87,28 +86,25 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                 <div className="timeline-row">
                   <strong>{row.step.label}</strong>
                   <span>
-                    {timeLabel(row.start, scenario.timeZone)} <ArrowRight size={12} />{" "}
-                    {timeLabel(row.end, scenario.timeZone)}
+                    {label(row.start)} <ArrowRight size={12} /> {label(row.end)}
                   </span>
                 </div>
                 <div className="timeline-detail">
                   {row.step.mode} min typical
                   {row.step.buffer ? ` + ${row.step.buffer} min buffer` : ""}
-                  {startDate && startDate !== departureDate ? ` · ${startDate}` : ""}
                 </div>
                 {risk && (
                   <div className="connection-note">
                     <TrainFront size={15} />
                     <div>
                       <strong>
-                        Ready by {connectionTimeLabel(risk.cutoff, scenario.timeZone)} to catch{" "}
-                        {connectionTimeLabel(row.departure, scenario.timeZone)}
+                        Ready by {label(risk.cutoff)} to catch {label(row.departure)}
                       </strong>
                       <span>
                         {Math.round(row.wait)} min waiting / boarding ·{" "}
                         {Math.round(risk.miss * 100)}% of model runs miss this cutoff
                         {risk.next
-                          ? ` · next: ${connectionTimeLabel(risk.next, scenario.timeZone)}`
+                          ? ` · next: ${label(risk.next)}`
                           : " · no later departure listed"}
                       </span>
                     </div>
@@ -119,13 +115,12 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
                     <Flag size={15} />
                     <div>
                       <strong>
-                        Finish by {timeLabel(row.finishBy, scenario.timeZone)} ·{" "}
-                        {localDate(row.finishBy, scenario.timeZone)}
+                        Finish by {timelineTimeLabel(row.finishBy, scenario.timeZone, null)}
                       </strong>
                       <span>
                         {missedCutoff
                           ? "Typical trip misses this cutoff"
-                          : `Typical completion: ${timeLabel(row.completed, scenario.timeZone)}`}{" "}
+                          : `Typical completion: ${label(row.completed)}`}{" "}
                         · {Math.round((checkpointMissByStep.get(row.step.id) ?? 0) * 100)}% of model
                         runs miss this cutoff
                       </span>
@@ -149,7 +144,7 @@ export default function Timeline({ analysis, scenario, leave }: TimelineProps) {
         <div>
           <strong>
             {Number.isFinite(trip.arrival)
-              ? `${timeLabel(trip.arrival, scenario.timeZone)} · arrive`
+              ? `${label(trip.arrival)} · arrive`
               : "This connection is missed"}
           </strong>
           <span>{arrivalNote(trip, p, scenario.finalBuffer)}</span>

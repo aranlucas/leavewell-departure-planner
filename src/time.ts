@@ -106,8 +106,12 @@ export function timeLabel(epoch: number | null, zone: string, date = false): str
   return (date ? labelFormats.dateTime : labelFormats.time).format(epoch);
 }
 
-/** A boarding cutoff and its departure can straddle a repeated hour. */
-export function connectionTimeLabel(epoch: number | null, zone: string): string {
+/** Show the local date away from the departure day and the offset during a repeated hour. */
+export function timelineTimeLabel(
+  epoch: number | null,
+  zone: string,
+  departureDate: string | null,
+): string {
   const label = timeLabel(epoch, zone);
 
   if (epoch === null || !Number.isFinite(epoch)) {
@@ -122,7 +126,10 @@ export function connectionTimeLabel(epoch: number | null, zone: string): string 
   const earlier = civil.toZonedDateTime(zone, { disambiguation: "earlier" });
   const later = civil.toZonedDateTime(zone, { disambiguation: "later" });
 
-  return earlier.equals(later) ? label : `${label} UTC${instant.offset}`;
+  const date = civil.toPlainDate().toString();
+  const clock = earlier.equals(later) ? label : `${label} UTC${instant.offset}`;
+
+  return date === departureDate ? clock : `${clock} (${date})`;
 }
 
 export function offsetLabel(epoch: number, zone: string): string {
