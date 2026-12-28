@@ -76,6 +76,14 @@ function overnightTransfer() {
   return analyze(s, s.plans[0], 1);
 }
 
+function renderTimeline(scenario: Scenario) {
+  const analysis = analyze(scenario, scenario.plans[0], 1);
+
+  return renderToStaticMarkup(
+    createElement(Timeline, { analysis, scenario, leave: analysis.recommendation }),
+  );
+}
+
 const epoch = (v: string) => parseTime(v, "America/Los_Angeles");
 
 describe("time zones, DST and overnight trips", () => {
@@ -114,13 +122,30 @@ describe("time zones, DST and overnight trips", () => {
       parseTime(s.arrivalLocal, s.timeZone, "earlier"),
     );
   });
+  it("distinguishes a one-hour step ending at the second 1:30 AM", () => {
+    const s = fixed(60);
+    s.arrivalLocal = "2026-11-01T01:30";
+    s.disambiguation = "later";
+    s.plans[0].steps[0].finishByLocal = s.arrivalLocal;
+    const markup = renderTimeline(s);
+
+    expect(markup).toMatch(/Leave at 1:30\sAM UTC-07:00/);
+    expect(markup).toMatch(/Finish by 1:30\sAM UTC-08:00/);
+    expect(markup).toMatch(/Typical completion: 1:30\sAM UTC-08:00/);
+    expect(markup).toMatch(/1:30\sAM UTC-08:00 · arrive/);
+  });
+  it("dates the end of an overnight step and arrival in the trip's local year", () => {
+    const s = fixed(60);
+    s.arrivalLocal = "2027-01-01T00:30";
+    const markup = renderTimeline(s);
+
+    expect(markup).toMatch(/Leave at 11:30\sPM</);
+    expect(markup).toMatch(/12:30\sAM \(2027-01-01\)<\/span>/);
+    expect(markup).toMatch(/12:30\sAM \(2027-01-01\) · arrive/);
+  });
   it("keeps ordinary boarding times short", () => {
     const s = transitScenario();
-    const analysis = analyze(s, s.plans[0], 1);
-
-    const markup = renderToStaticMarkup(
-      createElement(Timeline, { analysis, scenario: s, leave: analysis.recommendation }),
-    );
+    const markup = renderTimeline(s);
 
     expect(markup).toMatch(/Ready by 9:28\sAM to catch 9:30\sAM</);
   });
@@ -153,6 +178,9 @@ describe("time zones, DST and overnight trips", () => {
     s.plans[0].steps[1].departures =
       "2026-10-03T00:15,2026-10-03T00:00,2026-10-03T00:00,2026-10-02T23:45";
     expect(analyze(s, s.plans[0]).recommendation).toBe(epoch("2026-10-02T23:48"));
+    const markup = renderTimeline(s);
+    expect(markup).toMatch(/Ready by 11:58\sPM to catch 12:00\sAM \(2026-10-03\)/);
+    expect(markup).toMatch(/next: 12:15\sAM \(2026-10-03\)/);
   });
   it("rejects invalid calendar dates and time zones", () => {
     expect(() => parseTime("2026-02-30T08:00", "UTC")).toThrow(/Invalid date/);

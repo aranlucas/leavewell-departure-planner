@@ -157,10 +157,18 @@ test("DST overlap requires an occurrence; gap rejects; overnight shows the previ
   await expect(page.getByRole("alert")).toContainText("occurs twice");
   await page.getByLabel("Repeated clock times (DST)").selectOption("later");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  const arrival = page.locator(".arrival-line strong");
+  await expect(arrival).toHaveText("1:46 AM UTC-07:00 · arrive");
+  await page.getByLabel("Explore departure offset in minutes").fill("60");
+  await expect(arrival).toHaveText("1:46 AM UTC-08:00 · arrive");
+  await page.getByRole("button", { name: "Back to recommended departure" }).click();
   await page.getByLabel("Hard arrival deadline").fill("2026-03-08T02:30");
   await expect(page.getByRole("alert")).toContainText("does not exist");
   await page.getByLabel("Hard arrival deadline").fill("2026-10-03T00:30");
   await expect(page.locator(".departure-card>p")).toContainText("Oct 2");
+  await expect(arrival).toHaveText("11:46 PM · arrive");
+  await page.getByLabel("Explore departure offset in minutes").fill("30");
+  await expect(arrival).toHaveText("12:16 AM (2026-10-03) · arrive");
 });
 
 test("draft and named scenario persist through reload and demo reset", async ({ page }) => {
