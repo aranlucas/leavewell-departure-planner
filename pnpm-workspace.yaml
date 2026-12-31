@@ -3,6 +3,8 @@ allowBuilds:
   workerd: false
 minimumReleaseAge: 0
 
-# Workbox 7.4.1 still requests glob 11, which pulls in vulnerable minimatch 10.
 overrides:
-  "workbox-build@7.4.1>glob": "15.0.10"
+  # Miniflare pins ws 8.23.1. Remove this override when the pin moves.
+  "miniflare@5.20261217.1>ws": "8.23.4"
+  # Workbox 7.4.1 still requests glob 11, which pulls in vulnerable minimatch 10.
+  "workbox-build@7.4.1>glob": "15.0.20"
