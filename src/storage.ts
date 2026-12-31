@@ -2,7 +2,7 @@ import { z } from "zod";
 import { airportDemo } from "./demo";
 import { LIMITS } from "./model";
 import type { Scenario } from "./model";
-import { normalizeScenario, scenarioSchema, validateScenario } from "./validation";
+import { normalizeScenario, scenarioSchema } from "./validation";
 
 export const STORAGE_KEY = "leavewell.v1";
 
@@ -30,7 +30,8 @@ export function readWorkspace(): Workspace {
         return "conflict";
       }
 
-      if (!canPersist(draft, saved)) {
+      // Never overwrite a valid stored draft with an incomplete editor value.
+      if (!workspaceSchema.safeParse({ draft, saved }).success) {
         return "incomplete";
       }
 
@@ -72,18 +73,4 @@ export function readWorkspace(): Workspace {
         "Device storage could not be read. The demo is open; your existing storage has not been erased. Export your work as a backup.",
     };
   }
-}
-
-function canPersist(draft: Scenario, saved: Scenario[]): boolean {
-  try {
-    validateScenario(draft);
-
-    if (!workspaceSchema.safeParse({ draft, saved }).success) {
-      return false;
-    }
-  } catch {
-    return false;
-  } // Never overwrite a valid stored draft with an incomplete editor value.
-
-  return true;
 }

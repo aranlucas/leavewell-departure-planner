@@ -3,35 +3,18 @@ import { Children, cloneElement, isValidElement, useId } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 
 export function Field({ label, hint, children }: FieldProps) {
-  const generatedId = useId();
-
-  const isControl = (child: ReactNode) =>
-    isValidElement<ControlProps>(child) &&
-    ["input", "textarea", "select"].includes(String(child.type));
-
-  const control = Children.toArray(children).find(isControl);
-
-  const controlId =
-    (isValidElement<ControlProps>(control) ? control.props.id : undefined) ?? generatedId;
-
-  const hintId = `${generatedId}-hint`;
-
-  const description =
-    [
-      isValidElement<ControlProps>(control) ? control.props["aria-describedby"] : undefined,
-      hint ? hintId : null,
-    ]
-      .filter(Boolean)
-      .join(" ") || undefined;
+  const controlId = useId();
+  const hintId = `${controlId}-hint`;
 
   return (
     <div className="field">
       <label htmlFor={controlId}>{label}</label>
       {Children.map(children, (child) =>
-        isControl(child) && isValidElement<ControlProps>(child)
+        isValidElement<ControlProps>(child) &&
+        ["input", "textarea", "select"].includes(String(child.type))
           ? cloneElement(child, {
               id: controlId,
-              "aria-describedby": description,
+              "aria-describedby": hint ? hintId : undefined,
             })
           : child,
       )}

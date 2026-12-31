@@ -7,9 +7,9 @@ import { validateScenario } from "./validation";
 
 export const SAMPLE_COUNT = 4096;
 
-export const SEED = 0x1eaf2026;
+const SEED = 0x1eaf2026;
 
-export interface TimelineRow {
+interface TimelineRow {
   step: Step;
   start: number;
   end: number;
@@ -27,7 +27,7 @@ export interface ForwardResult {
   missedCutoffs: string[];
 }
 
-export interface Sensitivity {
+interface Sensitivity {
   id: string;
   label: string;
   minutes: number;
