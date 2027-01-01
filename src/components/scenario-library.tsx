@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ArrowRight, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { airportDemo, appointmentDemo } from "../demo";
 import { errorMessage, LIMITS, uid } from "../model";
 import type { Scenario } from "../model";
@@ -16,6 +17,7 @@ export default function ScenarioLibrary({
   load,
   onDelete,
   setNotice,
+  toast,
 }: ScenarioLibraryProps) {
   const [source, setSource] = useState<Scenario>();
   const [reuseError, setError] = useState("");
@@ -88,6 +90,7 @@ export default function ScenarioLibrary({
             Create copy
           </button>
         </form>
+        {toast}
       </Dialog>
     );
   }
@@ -188,6 +191,7 @@ export default function ScenarioLibrary({
               ))
             )}
           </div>
+          {toast}
         </Dialog>
       )}
     </>
@@ -201,4 +205,5 @@ type ScenarioLibraryProps = {
   load: (scenario: Scenario) => void;
   onDelete: (id: string) => void;
   setNotice: (message: string) => void;
+  toast: ReactNode;
 };

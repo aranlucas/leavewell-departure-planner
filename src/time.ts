@@ -42,6 +42,8 @@ function resolveTime(value: string, zone: string, disambiguation: Disambiguation
 
   try {
     Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO(zone);
+    // Temporal also reads a zone out of a full timestamp, which labels cannot be formatted with.
+    formatsFor(zone);
   } catch {
     throw new Error(`“${zone}” is not a valid IANA time zone.`);
   }
@@ -84,11 +86,7 @@ type LabelFormats = { zone: string; time: Intl.DateTimeFormat; dateTime: Intl.Da
 
 let labelFormats: LabelFormats | undefined;
 
-export function timeLabel(epoch: number | null, zone: string, date = false): string {
-  if (epoch === null || !Number.isFinite(epoch)) {
-    return "—";
-  }
-
+function formatsFor(zone: string): LabelFormats {
   if (labelFormats?.zone !== zone) {
     const options = { timeZone: zone, hour: "numeric", minute: "2-digit" } as const;
     labelFormats = {
@@ -103,7 +101,17 @@ export function timeLabel(epoch: number | null, zone: string, date = false): str
     };
   }
 
-  return (date ? labelFormats.dateTime : labelFormats.time).format(epoch);
+  return labelFormats;
+}
+
+export function timeLabel(epoch: number | null, zone: string, date = false): string {
+  if (epoch === null || !Number.isFinite(epoch)) {
+    return "—";
+  }
+
+  const formats = formatsFor(zone);
+
+  return (date ? formats.dateTime : formats.time).format(epoch);
 }
 
 /** Show the local date away from the departure day and the offset during a repeated hour. */

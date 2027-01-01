@@ -235,6 +235,16 @@ export default function App() {
     }
   };
 
+  // An open library is modal, so a message outside it would be covered and inert.
+  const toast = notice && (
+    <div className="toast" role="status">
+      {notice}
+      <button type="button" aria-label="Dismiss notification" onClick={() => setNotice("")}>
+        ×
+      </button>
+    </div>
+  );
+
   return (
     <>
       <a className="skip-link" href="#planner">
@@ -339,14 +349,7 @@ export default function App() {
         </div>
         <WorkspaceFooter onReset={() => setReset(true)} setNotice={setNotice} />
       </main>
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
-          <button type="button" aria-label="Dismiss notification" onClick={() => setNotice("")}>
-            ×
-          </button>
-        </div>
-      )}
+      {!library && toast}
       <ScenarioLibrary
         open={library}
         onClose={() => setLibrary(false)}
@@ -354,6 +357,7 @@ export default function App() {
         load={load}
         onDelete={deleteSaved}
         setNotice={setNotice}
+        toast={toast}
       />
       {reset && (
         <Dialog title="Reset the current draft?" onClose={() => setReset(false)}>
