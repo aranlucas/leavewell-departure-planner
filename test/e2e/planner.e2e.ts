@@ -227,6 +227,35 @@ test("portable export downloads inputs, invalid import rejects, valid import rec
   await expect(page.getByLabel("Scenario name", { exact: true })).toHaveValue(s.name);
 });
 
+test("a failed import explains itself in front of the open library", async ({ page }) => {
+  await page.getByRole("button", { name: "Scenarios", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("dialog").getByRole("button", { name: "Import scenario file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{bad"),
+  });
+  await expect(page.getByRole("status")).toContainText("not valid JSON");
+  // The click fails if the modal library covers the message.
+  await page.getByRole("button", { name: "Dismiss notification" }).click({ timeout: 5000 });
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Your scenarios" })).toBeVisible();
+});
+
+test("a timestamp typed as the time zone shows an error, survives reload and recovers", async ({
+  page,
+}) => {
+  await page.getByLabel("Time zone", { exact: true }).fill("2026-10-03T08:30-07:00");
+  await expect(page.getByRole("alert")).toContainText("not a valid IANA time zone");
+  await page.reload();
+  await page.getByLabel("Time zone", { exact: true }).fill("America/Los_Angeles");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByTestId("recommendation")).not.toHaveText("—");
+});
+
 test("offline production shell reloads, editing and persistence work without network", async ({
   page,
   context,

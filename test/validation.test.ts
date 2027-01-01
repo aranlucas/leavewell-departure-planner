@@ -99,6 +99,11 @@ describe("Zod scenario boundaries", () => {
     expect(() => parseScenarioFile(exportScenario(scenario))).toThrow(/full date/);
   });
 
+  it("rejects an import whose time zone is a full timestamp", () => {
+    const scenario = { ...example, timeZone: "2026-10-03T08:30-07:00" };
+    expect(() => parseScenarioFile(exportScenario(scenario))).toThrow(/not a valid IANA time zone/);
+  });
+
   it.each(["1", 0, 3, null])("rejects unsupported or coerced envelope version %s", (version) => {
     expect(() =>
       parseScenarioFile(JSON.stringify({ format: "leavewell", version, scenario: example })),
